@@ -706,15 +706,15 @@
     "description": "System notification toggle for auto-capture"
   },
   "autoCaptureExcludeDomainsLabel": {
-    "message": "Excluded Domains (one per line, supports *.example.com wildcards):",
+    "message": "Auto-Capture Blacklist (one domain or path rule per line):",
     "description": "Excluded domains textarea label"
   },
   "autoCaptureExcludeDomainsPlaceholder": {
-    "message": "localhost\n127.0.0.1\n*.google.com\nbing.com",
+    "message": "github.com\n*.github.com\nlocalhost\n192.168.*\n*.google.com\nexample.com/admin/*",
     "description": "Excluded domains placeholder"
   },
   "autoCaptureExcludeDomainsHelp": {
-    "message": "Pages matching these domains will not be auto-captured. Your Blinko server domain is excluded automatically.",
+    "message": "Pre-configured with github.com, GitLab, Gitee, search engines, webmail, and private LAN IPs. Supports *.domain.com, domain.com/path/*, and /regex/. Your Blinko server is excluded automatically.",
     "description": "Excluded domains help text"
   },
   "clearAutoCaptureHistoryButton": {
@@ -732,5 +732,41 @@
   "notificationAutoCaptureSuccessMessage": {
     "message": "Auto-captured \"$1\" and saved to Blinko",
     "description": "Notification body on auto-capture success"
+  },
+  "autoCaptureBlacklistPopupTitle": {
+    "message": "Auto-Capture Blacklist",
+    "description": "Popup blacklist section title"
+  },
+  "blacklistLoadingState": {
+    "message": "Checking current site status...",
+    "description": "Popup blacklist loading label"
+  },
+  "blacklistUnsupportedPage": {
+    "message": "Auto-capture inactive on this page",
+    "description": "Unsupported protocol label"
+  },
+  "blacklistBlinkoSelfState": {
+    "message": "Blinko server ($1) excluded automatically",
+    "description": "Blinko own server status"
+  },
+  "addToBlacklistButton": {
+    "message": "➕ Add $1 to Auto-Capture Blacklist",
+    "description": "Add domain to blacklist button"
+  },
+  "removeFromBlacklistButton": {
+    "message": "🚫 $1 is Blacklisted (Click to Re-enable)",
+    "description": "Remove domain from blacklist button"
+  },
+  "blacklistAddedToast": {
+    "message": "Added $1 to auto-capture blacklist",
+    "description": "Added to blacklist toast"
+  },
+  "blacklistRemovedToast": {
+    "message": "Removed $1 from auto-capture blacklist",
+    "description": "Removed from blacklist toast"
+  },
+  "toggleDomainBlacklistMenu": {
+    "message": "Add/Remove Current Site in Auto-Capture Blacklist",
+    "description": "Context menu toggle blacklist title"
   }
 }

@@ -1,10 +1,13 @@
 import { sendToBlinko, uploadFile } from './api.js';
 import { showSuccessIcon } from './ui.js';
 import { handleContentRequest } from './messageHandler.js';
+import { defaultSettings } from './settings.js';
+import { toggleDomainInBlacklist } from './blacklist.js';
 
 // 初始化右键菜单
 function initializeContextMenu() {
     chrome.runtime.onInstalled.addListener(() => {
+        chrome.contextMenus.removeAll(() => {
         // 创建父级菜单
         chrome.contextMenus.create({
             id: "blinkoExtension",
@@ -74,6 +77,15 @@ function initializeContextMenu() {
             title: chrome.i18n.getMessage("openBlinkoHomepage") || "跳转到Blinko主页",
             contexts: ['all'],
             parentId: "blinkoExtension"
+        });
+
+        // 创建一键加入/移出自动采集黑名单菜单
+        chrome.contextMenus.create({
+            id: 'toggleDomainBlacklist',
+            title: chrome.i18n.getMessage("toggleDomainBlacklistMenu") || "将当前域名加入/移出自动采集黑名单",
+            contexts: ['page'],
+            parentId: "blinkoExtension"
+        });
         });
     });
 }
@@ -353,6 +365,37 @@ async function handleContextMenuClick(info, tab) {
                 type: 'basic',
                 iconUrl: 'images/icon128.png',
                 title: '跳转失败',
+                message: error.message
+            });
+        }
+    }
+
+    // 处理一键切换当前网站自动采集黑名单
+    if (info.menuItemId === 'toggleDomainBlacklist') {
+        try {
+            if (!tab || !tab.url) {
+                throw new Error('无法获取当前页面地址');
+            }
+            const result = await chrome.storage.sync.get('settings');
+            const merged = { ...JSON.parse(JSON.stringify(defaultSettings)), ...(result.settings || {}) };
+            const toggleRes = toggleDomainInBlacklist(tab.url, merged.autoCaptureExcludeDomains);
+            merged.autoCaptureExcludeDomains = toggleRes.updatedText;
+            await chrome.storage.sync.set({ settings: merged });
+
+            chrome.notifications.create({
+                type: 'basic',
+                iconUrl: 'images/icon128.png',
+                title: chrome.i18n.getMessage('autoCaptureBlacklistPopupTitle') || '自动采集黑名单',
+                message: toggleRes.added
+                    ? (chrome.i18n.getMessage('blacklistAddedToast', [toggleRes.domain]) || `已将 ${toggleRes.domain} 加入自动采集黑名单`)
+                    : (chrome.i18n.getMessage('blacklistRemovedToast', [toggleRes.domain]) || `已将 ${toggleRes.domain} 移出自动采集黑名单`)
+            });
+        } catch (error) {
+            console.error('切换黑名单状态失败:', error);
+            chrome.notifications.create({
+                type: 'basic',
+                iconUrl: 'images/icon128.png',
+                title: '黑名单操作失败',
                 message: error.message
             });
         }

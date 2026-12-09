@@ -1,6 +1,7 @@
 import { getSummaryFromModel, sendToBlinko } from './api.js';
 import { getWebContent } from './jinaReader.js';
 import { getSummaryState, updateSummaryState, clearSummaryState, saveSummaryToStorage } from './summaryState.js';
+import { isUrlBlacklisted } from './blacklist.js';
 
 // 处理内容请求
 async function handleContentRequest(request) {
@@ -400,6 +401,12 @@ async function handleAutoCaptureRequest(request, sender) {
 
         if (!settings || settings.enableAutoCapture === false || !settings.targetUrl || !settings.authKey) {
             return { success: false, error: '自动采集未启用或未配置 Blinko 连接' };
+        }
+
+        // 后台二次校验黑名单，防止刚加入黑名单的站点被采集
+        const blacklistCheck = isUrlBlacklisted(request.url, settings);
+        if (blacklistCheck.blacklisted) {
+            return { success: false, skippedDuplicate: true, blacklisted: true };
         }
 
         // 检查历史去重缓存

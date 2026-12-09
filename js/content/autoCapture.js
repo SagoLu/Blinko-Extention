@@ -4,7 +4,7 @@
     if (window.top !== window.self) return;
     if (!['http:', 'https:'].includes(window.location.protocol)) return;
 
-    const DEFAULT_EXCLUDE_DOMAINS = [
+    const LEGACY_DEFAULT_EXCLUDE_DOMAINS = [
         'localhost',
         '127.0.0.1',
         'google.com',
@@ -13,6 +13,28 @@
         '*.bing.com',
         'baidu.com',
         '*.baidu.com'
+    ].join('\n');
+
+    const DEFAULT_EXCLUDE_DOMAINS = [
+        'localhost',
+        '127.0.0.1',
+        '192.168.*',
+        '10.*',
+        'github.com',
+        '*.github.com',
+        'gitlab.com',
+        '*.gitlab.com',
+        'gitee.com',
+        '*.gitee.com',
+        'google.com',
+        '*.google.com',
+        'bing.com',
+        '*.bing.com',
+        'baidu.com',
+        '*.baidu.com',
+        'mail.qq.com',
+        'wx.qq.com',
+        'outlook.live.com'
     ].join('\n');
 
     let currentSettings = null;
@@ -40,10 +62,35 @@
         }
     }
 
-    // 域名通配匹配（支持 example.com, *.example.com, 192.168.*, localhost:3000）
+    // 域名/路径黑名单通配匹配（支持 github.com, *.github.com, 192.168.*, example.com/admin/*, /regex/）
     function matchesHostPattern(urlObj, pattern) {
-        const trimmed = (pattern || '').trim().toLowerCase();
-        if (!trimmed || trimmed.startsWith('#')) return false;
+        const raw = (pattern || '').trim();
+        if (!raw || raw.startsWith('#')) return false;
+
+        if (raw.length > 2 && raw.startsWith('/') && raw.endsWith('/')) {
+            try {
+                return new RegExp(raw.slice(1, -1), 'i').test(urlObj.href);
+            } catch (_) {
+                return false;
+            }
+        }
+
+        const trimmed = raw.toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+        if (!trimmed) return false;
+
+        if (trimmed.includes('/')) {
+            const hostAndPath = `${urlObj.host}${urlObj.pathname}`.toLowerCase().replace(/\/+$/, '');
+            const hostNoWwwAndPath = hostAndPath.replace(/^www\./, '');
+            if (trimmed.includes('*')) {
+                const escaped = trimmed.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+                const regex = new RegExp(`^${escaped}$`, 'i');
+                return regex.test(hostAndPath) || regex.test(hostNoWwwAndPath);
+            }
+            return hostAndPath === trimmed ||
+                hostNoWwwAndPath === trimmed ||
+                hostAndPath.startsWith(`${trimmed}/`) ||
+                hostNoWwwAndPath.startsWith(`${trimmed}/`);
+        }
 
         const target = trimmed.includes(':')
             ? `${urlObj.hostname}:${urlObj.port}`.toLowerCase()
@@ -84,7 +131,8 @@
                 }
             }
 
-            const rawPatterns = settings.autoCaptureExcludeDomains !== undefined
+            const rawPatterns = (settings.autoCaptureExcludeDomains !== undefined &&
+                settings.autoCaptureExcludeDomains !== LEGACY_DEFAULT_EXCLUDE_DOMAINS)
                 ? settings.autoCaptureExcludeDomains
                 : DEFAULT_EXCLUDE_DOMAINS;
 
@@ -199,10 +247,14 @@
         }, 1000);
     }
 
-    // 监听设置实时变更
+    // 监听设置实时变更（例如用户在弹窗一键把当前网站加入/移出黑名单）
     chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName === 'sync' && changes.settings) {
             currentSettings = changes.settings.newValue || {};
+            // 如果刚从黑名单移出，允许当前未采集过的页面恢复计时
+            if (!isUrlExcluded(window.location.href, currentSettings) && activeVisibleSeconds === 0) {
+                capturedForCurrentUrl = false;
+            }
         }
     });
 

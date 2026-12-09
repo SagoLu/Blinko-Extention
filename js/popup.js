@@ -2,6 +2,7 @@ import { loadSettings, resetSettings, fetchAiConfig, defaultSettings } from './s
 import { initializeUIListeners, showStatus, hideStatus } from './ui.js';
 import { loadQuickNote, initializeQuickNoteListeners } from './quickNote.js';
 import { checkSummaryState, initializeSummaryListeners, handleSummaryResponse } from './summary.js';
+import { isUrlBlacklisted, getCanonicalDomainForBlacklist, toggleDomainInBlacklist } from './blacklist.js';
 
 let prefersColorSchemeWatcher = null;
 
@@ -157,6 +158,9 @@ document.addEventListener('DOMContentLoaded', async function() {
         // 加载快速笔记
         await loadQuickNote();
 
+        // 初始化当前网站自动采集黑名单快捷按钮
+        await initializeBlacklistButton(settings);
+
         // 检查是否有待显示的摘要
         await checkSummaryState();
 
@@ -196,6 +200,64 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     }
     return false;  // 不保持消息通道开放
 });
+
+// 初始化弹窗中的一键黑名单切换按钮
+async function initializeBlacklistButton(initialSettings) {
+    const btn = document.getElementById('toggleBlacklistBtn');
+    if (!btn) return;
+
+    let [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || !tab.url) {
+        btn.disabled = true;
+        btn.textContent = chrome.i18n.getMessage('blacklistUnsupportedPage') || '当前页面不支持自动采集';
+        return;
+    }
+
+    const domain = getCanonicalDomainForBlacklist(tab.url);
+    if (!domain) {
+        btn.disabled = true;
+        btn.textContent = chrome.i18n.getMessage('blacklistUnsupportedPage') || '当前页面不支持自动采集';
+        return;
+    }
+
+    function refreshBtnUI(currentSettings) {
+        const check = isUrlBlacklisted(tab.url, currentSettings);
+        if (check.blacklisted && check.reason === 'blinkoSelf') {
+            btn.disabled = true;
+            btn.textContent = chrome.i18n.getMessage('blacklistBlinkoSelfState', [domain]) || `已自动排除 Blinko 自身站点 (${domain})`;
+            return;
+        }
+        btn.disabled = false;
+        if (check.blacklisted) {
+            btn.textContent = chrome.i18n.getMessage('removeFromBlacklistButton', [domain]) || `🚫 ${domain} 已在黑名单（点击恢复自动采集）`;
+        } else {
+            btn.textContent = chrome.i18n.getMessage('addToBlacklistButton', [domain]) || `➕ 将 ${domain} 加入自动采集黑名单`;
+        }
+    }
+
+    let currentSettings = initialSettings;
+    refreshBtnUI(currentSettings);
+
+    btn.addEventListener('click', async () => {
+        try {
+            const latest = await chrome.storage.sync.get('settings');
+            const merged = { ...JSON.parse(JSON.stringify(defaultSettings)), ...(latest.settings || {}) };
+            const res = toggleDomainInBlacklist(tab.url, merged.autoCaptureExcludeDomains);
+            merged.autoCaptureExcludeDomains = res.updatedText;
+            await chrome.storage.sync.set({ settings: merged });
+            currentSettings = merged;
+            refreshBtnUI(currentSettings);
+
+            const msg = res.added
+                ? (chrome.i18n.getMessage('blacklistAddedToast', [res.domain]) || `已将 ${res.domain} 加入自动采集黑名单`)
+                : (chrome.i18n.getMessage('blacklistRemovedToast', [res.domain]) || `已将 ${res.domain} 移出自动采集黑名单`);
+            showStatus(msg, 'success');
+            setTimeout(hideStatus, 2000);
+        } catch (err) {
+            showStatus(err.message, 'error');
+        }
+    });
+}
 
 // 在popup关闭时通知background
 window.addEventListener('unload', async () => {

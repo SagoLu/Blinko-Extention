@@ -52,7 +52,15 @@ const defaultSettings = {
     useJinaApiKey: false,      // 是否使用API Key加速
     saveWebImages: false,       // 是否保存网页图片链接
     domainPromptMappings: [],   // 域名特定模板映射
-    theme: 'system'             // 主题设置: 'light', 'dark', 'system'
+    theme: 'system',            // 主题设置: 'light', 'dark', 'system'
+    enableAutoCapture: true,    // 是否启用浏览超时自动采集
+    autoCaptureDelay: 30,       // 自动采集浏览停留时间阈值（秒）
+    autoCaptureMode: 'dom',     // 自动采集模式: 'dom' | 'jina' | 'summary'
+    autoCaptureMinLength: 200,  // 自动采集最少正文字数
+    autoCaptureTag: '#网页/自动采集', // 自动采集标签
+    includeAutoCaptureUrl: true, // 自动采集是否包含原文链接
+    autoCaptureNotification: false, // 自动采集成功是否弹出系统通知
+    autoCaptureExcludeDomains: 'localhost\n127.0.0.1\ngoogle.com\n*.google.com\nbing.com\n*.bing.com\nbaidu.com\n*.baidu.com'
 };
 
 // 加载设置
@@ -113,6 +121,14 @@ async function loadSettings() {
             settings.saveWebImages = settings.saveWebImages !== undefined ? settings.saveWebImages : defaultSettings.saveWebImages;
             settings.extractTag = settings.extractTag !== undefined ? settings.extractTag : defaultSettings.extractTag;
             settings.theme = settings.theme || defaultSettings.theme; // 确保 theme 有默认值
+            settings.enableAutoCapture = settings.enableAutoCapture !== undefined ? settings.enableAutoCapture : defaultSettings.enableAutoCapture;
+            settings.autoCaptureDelay = settings.autoCaptureDelay !== undefined ? Number(settings.autoCaptureDelay) || defaultSettings.autoCaptureDelay : defaultSettings.autoCaptureDelay;
+            settings.autoCaptureMode = settings.autoCaptureMode || defaultSettings.autoCaptureMode;
+            settings.autoCaptureMinLength = settings.autoCaptureMinLength !== undefined ? Number(settings.autoCaptureMinLength) : defaultSettings.autoCaptureMinLength;
+            settings.autoCaptureTag = settings.autoCaptureTag !== undefined ? settings.autoCaptureTag : defaultSettings.autoCaptureTag;
+            settings.includeAutoCaptureUrl = settings.includeAutoCaptureUrl !== undefined ? settings.includeAutoCaptureUrl : defaultSettings.includeAutoCaptureUrl;
+            settings.autoCaptureNotification = settings.autoCaptureNotification !== undefined ? settings.autoCaptureNotification : defaultSettings.autoCaptureNotification;
+            settings.autoCaptureExcludeDomains = settings.autoCaptureExcludeDomains !== undefined ? settings.autoCaptureExcludeDomains : defaultSettings.autoCaptureExcludeDomains;
  
             // 确保 domainPromptMappings 是一个数组
             if (!Array.isArray(settings.domainPromptMappings)) {
@@ -144,6 +160,14 @@ async function loadSettings() {
             'useJinaApiKey': settings.useJinaApiKey !== false,
             'saveWebImages': settings.saveWebImages !== false,
             'extractTag': settings.extractTag || '',
+            'enableAutoCapture': settings.enableAutoCapture !== false,
+            'autoCaptureDelay': (settings.autoCaptureDelay || defaultSettings.autoCaptureDelay).toString(),
+            'autoCaptureMode': settings.autoCaptureMode || defaultSettings.autoCaptureMode,
+            'autoCaptureMinLength': (settings.autoCaptureMinLength !== undefined ? settings.autoCaptureMinLength : defaultSettings.autoCaptureMinLength).toString(),
+            'autoCaptureTag': settings.autoCaptureTag || '',
+            'includeAutoCaptureUrl': settings.includeAutoCaptureUrl !== false,
+            'autoCaptureNotification': settings.autoCaptureNotification === true,
+            'autoCaptureExcludeDomains': settings.autoCaptureExcludeDomains !== undefined ? settings.autoCaptureExcludeDomains : defaultSettings.autoCaptureExcludeDomains,
             // 'theme' 设置的UI更新主要在popup.js中通过applyTheme处理，这里仅为完整性
         };
  
@@ -209,6 +233,21 @@ async function resetSettings() {
         document.getElementById('useJinaApiKey').checked = settings.useJinaApiKey;
         document.getElementById('saveWebImages').checked = settings.saveWebImages;
         document.getElementById('extractTag').value = settings.extractTag;
+        const autoCaptureFields = [
+            'enableAutoCapture', 'autoCaptureDelay', 'autoCaptureMode',
+            'autoCaptureMinLength', 'autoCaptureTag', 'includeAutoCaptureUrl',
+            'autoCaptureNotification', 'autoCaptureExcludeDomains'
+        ];
+        autoCaptureFields.forEach(fieldId => {
+            const el = document.getElementById(fieldId);
+            if (el) {
+                if (el.type === 'checkbox') {
+                    el.checked = settings[fieldId];
+                } else {
+                    el.value = settings[fieldId];
+                }
+            }
+        });
         
         console.log('设置已重置为默认值:', settings);
         showStatus('设置已重置为默认值', 'success');

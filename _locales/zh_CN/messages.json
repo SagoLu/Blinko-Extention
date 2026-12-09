@@ -636,5 +636,89 @@
   "importFileTypeInvalid": {
     "message": "只能导入.json格式的文件",
     "description": "导入文件类型无效时的错误消息"
+  },
+  "autoCaptureSectionTitle": {
+    "message": "浏览超时自动采集",
+    "description": "自动采集设置分组标题"
+  },
+  "enableAutoCaptureLabel": {
+    "message": "启用浏览超时自动采集",
+    "description": "启用自动采集开关标签"
+  },
+  "enableAutoCaptureHelp": {
+    "message": "当在网页处于可见状态累计浏览超过设定秒数时，自动静默采集到 Blinko（7天内同一链接不重复采集，自动跳过 Blinko 自身站点）",
+    "description": "自动采集帮助文本"
+  },
+  "autoCaptureDelayLabel": {
+    "message": "浏览停留时间阈值（秒）:",
+    "description": "自动采集时间阈值标签"
+  },
+  "autoCaptureDelayHelp": {
+    "message": "仅统计当前标签页处于前台可见状态的有效阅读秒数（最低 3 秒，默认 30 秒）",
+    "description": "自动采集时间阈值说明"
+  },
+  "autoCaptureModeLabel": {
+    "message": "自动采集内容模式:",
+    "description": "自动采集模式下拉框标签"
+  },
+  "autoCaptureModeDom": {
+    "message": "本地直接提取网页正文（推荐：零Token消耗、支持登录后网页）",
+    "description": "DOM本地提取模式"
+  },
+  "autoCaptureModeJina": {
+    "message": "通过 Jina Reader 提取 Markdown（失败时回退本地正文）",
+    "description": "Jina提取模式"
+  },
+  "autoCaptureModeSummary": {
+    "message": "AI 自动生成摘要后保存（需配置上方 AI 模型接口）",
+    "description": "AI总结模式"
+  },
+  "autoCaptureMinLengthLabel": {
+    "message": "最少正文字数过滤（自动跳过短空白页）:",
+    "description": "最少正文字数标签"
+  },
+  "autoCaptureTagLabel": {
+    "message": "自动采集标签：",
+    "description": "自动采集标签输入框标签"
+  },
+  "autoCaptureTagPlaceholder": {
+    "message": "#网页/自动采集",
+    "description": "自动采集标签占位符"
+  },
+  "includeAutoCaptureUrlLabel": {
+    "message": "自动采集笔记包含网页链接",
+    "description": "自动采集包含URL开关"
+  },
+  "autoCaptureNotificationLabel": {
+    "message": "自动采集成功时弹出系统通知",
+    "description": "自动采集系统通知开关"
+  },
+  "autoCaptureExcludeDomainsLabel": {
+    "message": "不自动采集的排除域名（每行一个，支持 *.example.com 通配）:",
+    "description": "排除域名文本框标签"
+  },
+  "autoCaptureExcludeDomainsPlaceholder": {
+    "message": "localhost\n127.0.0.1\n*.google.com\nbaidu.com",
+    "description": "排除域名占位符"
+  },
+  "autoCaptureExcludeDomainsHelp": {
+    "message": "搜索引擎、内网面板、网银等无需自动采集的域名可填在此处；系统已自动排除你上方配置的 Blinko 地址。",
+    "description": "排除域名说明"
+  },
+  "clearAutoCaptureHistoryButton": {
+    "message": "清除已采集URL去重缓存",
+    "description": "清除自动采集去重记录按钮"
+  },
+  "autoCaptureHistoryClearedSuccess": {
+    "message": "已清除自动采集去重记录，同一页面可再次触发自动采集",
+    "description": "清除去重记录成功提示"
+  },
+  "notificationAutoCaptureSuccessTitle": {
+    "message": "自动采集成功",
+    "description": "自动采集成功通知标题"
+  },
+  "notificationAutoCaptureSuccessMessage": {
+    "message": "已自动采集 \"$1\" 并保存到 Blinko",
+    "description": "自动采集成功通知内容"
   }
 }

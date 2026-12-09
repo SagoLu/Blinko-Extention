@@ -1,5 +1,5 @@
 import { initializeContextMenu, handleContextMenuClick } from './contextMenu.js';
-import { handleContentRequest, handleSaveSummary, handleFloatingBallRequest } from './messageHandler.js';
+import { handleContentRequest, handleSaveSummary, handleFloatingBallRequest, handleAutoCaptureRequest, clearAutoCaptureHistory } from './messageHandler.js';
 import { getSummaryState, clearSummaryState } from './summaryState.js';
 
 // 初始化右键菜单
@@ -109,6 +109,24 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         });
         sendResponse({ processing: true });
         return false;
+    }
+
+    if (request.action === "autoCapturePage") {
+        handleAutoCaptureRequest(request, sender).then(response => {
+            sendResponse(response);
+        }).catch(error => {
+            sendResponse({ success: false, error: error.message });
+        });
+        return true;
+    }
+
+    if (request.action === "clearAutoCaptureHistory") {
+        clearAutoCaptureHistory().then(response => {
+            sendResponse(response);
+        }).catch(error => {
+            sendResponse({ success: false, error: error.message });
+        });
+        return true;
     }
 
     return false;  // 默认不保持消息通道开放

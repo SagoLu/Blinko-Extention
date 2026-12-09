@@ -31,6 +31,71 @@
                 <button id="fetchAiConfig" class="fetch-button">__MSG_fetchAiConfigButton__</button>
             </div>
 
+            <div class="setting-group" style="padding: 14px; border: 1px solid var(--domain-rule-item-border, #e0e0e0); border-radius: 10px;">
+                <h3 style="margin-top: 0; margin-bottom: 12px; font-size: 16px;">__MSG_autoCaptureSectionTitle__</h3>
+
+                <div class="setting-group" style="margin-bottom: 12px;">
+                    <label class="checkbox-container" for="enableAutoCapture">
+                        <span>__MSG_enableAutoCaptureLabel__</span>
+                        <div class="toggle-switch" data-checkbox="enableAutoCapture">
+                            <input type="checkbox" id="enableAutoCapture">
+                        </div>
+                    </label>
+                    <div class="help-text">__MSG_enableAutoCaptureHelp__</div>
+                </div>
+
+                <div class="setting-group" style="margin-bottom: 12px;">
+                    <label for="autoCaptureDelay">__MSG_autoCaptureDelayLabel__</label>
+                    <input type="number" id="autoCaptureDelay" class="text-input" min="3" max="3600" step="1" value="30">
+                    <div class="help-text">__MSG_autoCaptureDelayHelp__</div>
+                </div>
+
+                <div class="setting-group" style="margin-bottom: 12px;">
+                    <label for="autoCaptureMode">__MSG_autoCaptureModeLabel__</label>
+                    <select id="autoCaptureMode" class="text-input">
+                        <option value="dom">__MSG_autoCaptureModeDom__</option>
+                        <option value="jina">__MSG_autoCaptureModeJina__</option>
+                        <option value="summary">__MSG_autoCaptureModeSummary__</option>
+                    </select>
+                </div>
+
+                <div class="setting-group" style="margin-bottom: 12px;">
+                    <label for="autoCaptureMinLength">__MSG_autoCaptureMinLengthLabel__</label>
+                    <input type="number" id="autoCaptureMinLength" class="text-input" min="0" max="50000" step="50" value="200">
+                </div>
+
+                <div class="setting-group" style="margin-bottom: 12px;">
+                    <label for="autoCaptureTag">__MSG_autoCaptureTagLabel__</label>
+                    <input type="text" id="autoCaptureTag" class="text-input" placeholder="__MSG_autoCaptureTagPlaceholder__">
+                </div>
+
+                <div class="setting-group" style="margin-bottom: 12px;">
+                    <label class="checkbox-container" for="includeAutoCaptureUrl">
+                        <span>__MSG_includeAutoCaptureUrlLabel__</span>
+                        <div class="toggle-switch" data-checkbox="includeAutoCaptureUrl">
+                            <input type="checkbox" id="includeAutoCaptureUrl">
+                        </div>
+                    </label>
+                </div>
+
+                <div class="setting-group" style="margin-bottom: 12px;">
+                    <label class="checkbox-container" for="autoCaptureNotification">
+                        <span>__MSG_autoCaptureNotificationLabel__</span>
+                        <div class="toggle-switch" data-checkbox="autoCaptureNotification">
+                            <input type="checkbox" id="autoCaptureNotification">
+                        </div>
+                    </label>
+                </div>
+
+                <div class="setting-group" style="margin-bottom: 10px;">
+                    <label for="autoCaptureExcludeDomains">__MSG_autoCaptureExcludeDomainsLabel__</label>
+                    <textarea id="autoCaptureExcludeDomains" class="text-input" style="min-height: 90px;" placeholder="__MSG_autoCaptureExcludeDomainsPlaceholder__"></textarea>
+                    <div class="help-text">__MSG_autoCaptureExcludeDomainsHelp__</div>
+                </div>
+
+                <button type="button" id="clearAutoCaptureHistoryBtn" class="fetch-button secondary" style="width: auto; padding: 8px 14px;">__MSG_clearAutoCaptureHistoryButton__</button>
+            </div>
+
             <div class="setting-group">
                 <label>__MSG_openaiApiUrlLabel__</label>
                 <input type="text" id="modelUrl" class="text-input" placeholder="https://api.openai.com/v1">

@@ -202,6 +202,11 @@ function saveSettingsRealtime() {
             // 特殊处理需要数字类型的字段
             if (settingKey === 'temperature') {
                 value = parseFloat(value) || 0.5; // 默认值0.5
+            } else if (settingKey === 'autoCaptureDelay') {
+                value = Math.max(3, parseInt(value, 10) || 30);
+            } else if (settingKey === 'autoCaptureMinLength') {
+                const parsedMin = parseInt(value, 10);
+                value = isNaN(parsedMin) ? 200 : Math.max(0, parsedMin);
             }
             currentLoadedSettings[settingKey] = value;
         }
@@ -324,13 +329,27 @@ function bindEventListeners() {
     // 基本输入事件
     const inputs = document.querySelectorAll('input:not([type="radio"]):not([type="checkbox"]), textarea, select');
     inputs.forEach(input => {
-        if (input.id === 'promptTemplate' || input.id === 'promptTemplateSelector') {
+        if (input.id === 'promptTemplate' || input.id === 'promptTemplateSelector' || input.tagName === 'SELECT') {
             input.addEventListener('change', handleSettingChange);
             input.addEventListener('input', handleSettingChange);
         } else {
             input.addEventListener('input', handleSettingChange);
         }
     });
+
+    // 清除自动采集历史去重记录按钮
+    const clearAutoHistoryBtn = document.getElementById('clearAutoCaptureHistoryBtn');
+    if (clearAutoHistoryBtn) {
+        clearAutoHistoryBtn.addEventListener('click', async () => {
+            try {
+                await chrome.storage.local.remove('autoCapturedHistory');
+                showStatus(chrome.i18n.getMessage('autoCaptureHistoryClearedSuccess') || '已清除自动采集去重记录', 'success');
+                setTimeout(hideStatus, 2000);
+            } catch (error) {
+                showStatus(error.message, 'error');
+            }
+        });
+    }
 
     // 复选框和单选按钮
     const checkboxes = document.querySelectorAll('input[type="checkbox"]');
@@ -1000,6 +1019,24 @@ function validateAndCleanSettings(settings) {
     const validBallSizes = ['small', 'medium', 'large'];
     if (!validBallSizes.includes(cleanedSettings.floatingBallSize)) {
         cleanedSettings.floatingBallSize = defaultSettings.floatingBallSize;
+    }
+
+    const validAutoCaptureModes = ['dom', 'jina', 'summary'];
+    if (!validAutoCaptureModes.includes(cleanedSettings.autoCaptureMode)) {
+        cleanedSettings.autoCaptureMode = defaultSettings.autoCaptureMode;
+    }
+
+    if (typeof cleanedSettings.autoCaptureDelay !== 'number' || cleanedSettings.autoCaptureDelay < 3) {
+        cleanedSettings.autoCaptureDelay = Number(cleanedSettings.autoCaptureDelay) >= 3
+            ? Number(cleanedSettings.autoCaptureDelay)
+            : defaultSettings.autoCaptureDelay;
+    }
+
+    if (typeof cleanedSettings.autoCaptureMinLength !== 'number' || cleanedSettings.autoCaptureMinLength < 0) {
+        const parsedLen = Number(cleanedSettings.autoCaptureMinLength);
+        cleanedSettings.autoCaptureMinLength = !isNaN(parsedLen) && parsedLen >= 0
+            ? parsedLen
+            : defaultSettings.autoCaptureMinLength;
     }
     
     return cleanedSettings;

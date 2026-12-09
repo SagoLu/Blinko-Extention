@@ -648,5 +648,89 @@
   "importFileTypeInvalid": {
     "message": "Only .json files are allowed for import.",
     "description": "Error message when import file type is invalid"
+  },
+  "autoCaptureSectionTitle": {
+    "message": "Auto-Capture on Browsing Threshold",
+    "description": "Section title for auto-capture settings"
+  },
+  "enableAutoCaptureLabel": {
+    "message": "Enable Auto-Capture after Threshold",
+    "description": "Toggle label for auto-capture"
+  },
+  "enableAutoCaptureHelp": {
+    "message": "Automatically capture pages to Blinko after viewing them actively for the threshold duration (skips duplicates for 7 days and excludes your Blinko server URL)",
+    "description": "Help text for auto-capture"
+  },
+  "autoCaptureDelayLabel": {
+    "message": "Active Browsing Time Threshold (seconds):",
+    "description": "Label for auto-capture delay input"
+  },
+  "autoCaptureDelayHelp": {
+    "message": "Counts only active seconds while the tab is visible in the foreground (min 3s, default 30s)",
+    "description": "Help text for auto-capture delay"
+  },
+  "autoCaptureModeLabel": {
+    "message": "Auto-Capture Content Mode:",
+    "description": "Label for auto-capture mode selector"
+  },
+  "autoCaptureModeDom": {
+    "message": "Local DOM Readable Text (Recommended: zero token cost, works on logged-in pages)",
+    "description": "Local DOM extraction mode"
+  },
+  "autoCaptureModeJina": {
+    "message": "Jina Reader Markdown (falls back to local text on failure)",
+    "description": "Jina extraction mode"
+  },
+  "autoCaptureModeSummary": {
+    "message": "AI Summary (requires OpenAI-compatible API settings above)",
+    "description": "AI summary mode"
+  },
+  "autoCaptureMinLengthLabel": {
+    "message": "Minimum Content Character Length (skip short/blank pages):",
+    "description": "Minimum content length label"
+  },
+  "autoCaptureTagLabel": {
+    "message": "Auto-Capture Tag:",
+    "description": "Label for auto-capture tag input"
+  },
+  "autoCaptureTagPlaceholder": {
+    "message": "#web/auto-capture",
+    "description": "Placeholder for auto-capture tag"
+  },
+  "includeAutoCaptureUrlLabel": {
+    "message": "Include Page URL in Auto-Captured Notes",
+    "description": "Include URL toggle for auto-capture"
+  },
+  "autoCaptureNotificationLabel": {
+    "message": "Show System Notification on Auto-Capture",
+    "description": "System notification toggle for auto-capture"
+  },
+  "autoCaptureExcludeDomainsLabel": {
+    "message": "Excluded Domains (one per line, supports *.example.com wildcards):",
+    "description": "Excluded domains textarea label"
+  },
+  "autoCaptureExcludeDomainsPlaceholder": {
+    "message": "localhost\n127.0.0.1\n*.google.com\nbing.com",
+    "description": "Excluded domains placeholder"
+  },
+  "autoCaptureExcludeDomainsHelp": {
+    "message": "Pages matching these domains will not be auto-captured. Your Blinko server domain is excluded automatically.",
+    "description": "Excluded domains help text"
+  },
+  "clearAutoCaptureHistoryButton": {
+    "message": "Clear Auto-Captured URL History",
+    "description": "Clear dedup cache button"
+  },
+  "autoCaptureHistoryClearedSuccess": {
+    "message": "Auto-capture URL history cleared",
+    "description": "Clear dedup cache success toast"
+  },
+  "notificationAutoCaptureSuccessTitle": {
+    "message": "Auto-Captured Successfully",
+    "description": "Notification title on auto-capture success"
+  },
+  "notificationAutoCaptureSuccessMessage": {
+    "message": "Auto-captured \"$1\" and saved to Blinko",
+    "description": "Notification body on auto-capture success"
   }
 }

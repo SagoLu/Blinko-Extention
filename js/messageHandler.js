@@ -371,8 +371,126 @@ async function handleFloatingBallRequest(request) {
     }
 }
 
+const AUTO_CAPTURE_HISTORY_KEY = 'autoCapturedHistory';
+const AUTO_CAPTURE_DEDUP_MS = 7 * 24 * 60 * 60 * 1000; // 7天内同一URL不重复自动采集
+const AUTO_CAPTURE_MAX_ENTRIES = 1000;
+const inFlightAutoCaptures = new Set();
+
+// 清除自动采集历史去重缓存
+async function clearAutoCaptureHistory() {
+    await chrome.storage.local.remove(AUTO_CAPTURE_HISTORY_KEY);
+    return { success: true };
+}
+
+// 处理超时自动采集请求
+async function handleAutoCaptureRequest(request, sender) {
+    const dedupKey = request?.normalizedUrl || request?.url;
+    if (!request || !dedupKey || !request.content) {
+        return { success: false, error: '无效的自动采集内容' };
+    }
+
+    if (inFlightAutoCaptures.has(dedupKey)) {
+        return { success: false, skippedDuplicate: true };
+    }
+
+    inFlightAutoCaptures.add(dedupKey);
+    try {
+        const result = await chrome.storage.sync.get('settings');
+        const settings = result.settings;
+
+        if (!settings || settings.enableAutoCapture === false || !settings.targetUrl || !settings.authKey) {
+            return { success: false, error: '自动采集未启用或未配置 Blinko 连接' };
+        }
+
+        // 检查历史去重缓存
+        const historyResult = await chrome.storage.local.get(AUTO_CAPTURE_HISTORY_KEY);
+        const history = historyResult[AUTO_CAPTURE_HISTORY_KEY] || {};
+        const now = Date.now();
+
+        if (history[dedupKey] && (now - history[dedupKey] < AUTO_CAPTURE_DEDUP_MS)) {
+            return { success: true, skippedDuplicate: true };
+        }
+
+        const mode = settings.autoCaptureMode || 'dom';
+        const pageTitle = request.title || request.url;
+        const domFormattedContent = `# ${pageTitle}\n\n${request.content.trim()}`;
+        let finalContent = domFormattedContent;
+
+        if (mode === 'summary') {
+            if (settings.modelUrl && settings.apiKey && settings.modelName) {
+                try {
+                    finalContent = await getSummaryFromModel(
+                        request.rawContent || request.content,
+                        request.url,
+                        settings
+                    );
+                } catch (aiErr) {
+                    console.warn('[AutoCapture] AI总结失败，回退至本地正文保存:', aiErr);
+                    finalContent = domFormattedContent;
+                }
+            }
+        } else if (mode === 'jina') {
+            const jinaResp = await getWebContent(request.url, settings);
+            if (jinaResp && jinaResp.success && jinaResp.content) {
+                finalContent = jinaResp.content.replace(/原文链接：\[.*?\]\(.*?\)/g, '').trim();
+            }
+        }
+
+        const saveResp = await sendToBlinko(
+            finalContent,
+            request.url,
+            request.title,
+            null,
+            'autoCapture'
+        );
+
+        if (!saveResp.success) {
+            throw new Error(saveResp.error || '保存到 Blinko 失败');
+        }
+
+        // 记录已采集URL并修剪过旧记录
+        history[dedupKey] = now;
+        const entries = Object.entries(history).filter(([, ts]) => now - ts < AUTO_CAPTURE_DEDUP_MS);
+        if (entries.length > AUTO_CAPTURE_MAX_ENTRIES) {
+            entries.sort((a, b) => b[1] - a[1]);
+            entries.length = AUTO_CAPTURE_MAX_ENTRIES;
+        }
+        await chrome.storage.local.set({
+            [AUTO_CAPTURE_HISTORY_KEY]: Object.fromEntries(entries)
+        });
+
+        // 若页面开启了悬浮球，翻转显示绿色完成态作为无打扰视觉反馈
+        if (sender?.tab?.id) {
+            chrome.tabs.sendMessage(sender.tab.id, {
+                action: 'updateFloatingBallState',
+                success: true
+            }).catch(() => {});
+        }
+
+        // 按设置决定是否弹出系统通知
+        if (settings.autoCaptureNotification) {
+            chrome.notifications.create({
+                type: 'basic',
+                iconUrl: chrome.runtime.getURL('images/icon128.png'),
+                title: chrome.i18n.getMessage('notificationAutoCaptureSuccessTitle') || '自动采集成功',
+                message: chrome.i18n.getMessage('notificationAutoCaptureSuccessMessage', [pageTitle]) || `已自动采集 "${pageTitle}" 到 Blinko`,
+                priority: 0
+            });
+        }
+
+        return { success: true };
+    } catch (error) {
+        console.error('[AutoCapture] 自动采集失败:', error);
+        return { success: false, error: error.message };
+    } finally {
+        inFlightAutoCaptures.delete(dedupKey);
+    }
+}
+
 export {
     handleContentRequest,
     handleSaveSummary,
-    handleFloatingBallRequest
+    handleFloatingBallRequest,
+    handleAutoCaptureRequest,
+    clearAutoCaptureHistory
 }; 

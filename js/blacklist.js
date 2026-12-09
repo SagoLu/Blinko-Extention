@@ -1,6 +1,6 @@
-// 自动采集黑名单默认列表与匹配工具
+// 自动采集黑名单/白名单穿透规则与匹配工具
 
-export const LEGACY_DEFAULT_BLACKLIST = [
+export const LEGACY_DEFAULT_BLACKLIST_V1 = [
     'localhost',
     '127.0.0.1',
     'google.com',
@@ -11,7 +11,7 @@ export const LEGACY_DEFAULT_BLACKLIST = [
     '*.baidu.com'
 ].join('\n');
 
-export const DEFAULT_AUTO_CAPTURE_BLACKLIST = [
+export const LEGACY_DEFAULT_BLACKLIST_V2 = [
     'localhost',
     '127.0.0.1',
     '192.168.*',
@@ -33,19 +33,93 @@ export const DEFAULT_AUTO_CAPTURE_BLACKLIST = [
     'outlook.live.com'
 ].join('\n');
 
-// 解析黑名单配置文本为规则数组
+export const LEGACY_DEFAULT_BLACKLISTS = [
+    LEGACY_DEFAULT_BLACKLIST_V1,
+    LEGACY_DEFAULT_BLACKLIST_V2
+];
+
+export const DEFAULT_AUTO_CAPTURE_BLACKLIST = [
+    '# 本地与内网',
+    'localhost',
+    '127.0.0.1',
+    '192.168.*',
+    '10.*',
+    '',
+    '# 代码托管与搜索引擎',
+    'github.com',
+    '*.github.com',
+    'gitlab.com',
+    '*.gitlab.com',
+    'gitee.com',
+    '*.gitee.com',
+    'google.com',
+    '*.google.com',
+    'bing.com',
+    '*.bing.com',
+    'baidu.com',
+    '*.baidu.com',
+    '',
+    '# 邮箱与即时通讯',
+    'mail.qq.com',
+    'wx.qq.com',
+    'outlook.live.com',
+    '',
+    '# 常见瀑布流/列表页（仅屏蔽列表路径，进入单篇详情页自动放行）',
+    'zhihu.com/',
+    'zhihu.com/hot',
+    'zhihu.com/follow',
+    'zhihu.com/search*',
+    'xiaohongshu.com/',
+    'xiaohongshu.com/explore',
+    'xiaohongshu.com/search_result*',
+    'x.com/home',
+    'x.com/explore',
+    'x.com/search*',
+    'twitter.com/home',
+    'twitter.com/explore',
+    'weibo.com/',
+    'weibo.com/hot*',
+    'juejin.cn/',
+    'juejin.cn/recommended',
+    'juejin.cn/following',
+    'juejin.cn/search*',
+    'sspai.com/',
+    'v2ex.com/',
+    'v2ex.com/go/*',
+    'linux.do/',
+    'linux.do/latest*',
+    'linux.do/top*',
+    'linux.do/categories*',
+    'linux.do/c/*',
+    'reddit.com/',
+    'reddit.com/r/*',
+    '!reddit.com/r/*/comments/*',
+    'bilibili.com/'
+].join('\n');
+
+export function resolveEffectiveBlacklistText(rawText) {
+    if (rawText === undefined || rawText === null || LEGACY_DEFAULT_BLACKLISTS.includes(rawText)) {
+        return DEFAULT_AUTO_CAPTURE_BLACKLIST;
+    }
+    return String(rawText);
+}
+
+// 解析配置文本为规则数组（保留开头的 ! 白名单标记）
 export function parseBlacklistPatterns(rawText) {
-    const source = (rawText === undefined || rawText === null)
-        ? DEFAULT_AUTO_CAPTURE_BLACKLIST
-        : String(rawText);
+    const source = resolveEffectiveBlacklistText(rawText);
     return source
         .split(/[\n,;]+/)
         .map(line => line.trim())
         .filter(line => line && !line.startsWith('#'));
 }
 
-// 判断单个 URL 对象是否命中某条黑名单规则
-// 支持：github.com, *.github.com, 192.168.*, localhost:3000, example.com/admin/*, /regex/
+// 判断单个 URL 对象是否命中某条规则（不含开头的 !）
+// 支持：
+// 1. 整站域名：github.com, *.github.com, 192.168.*, localhost:3000
+// 2. 仅根首页：zhihu.com/ （末尾带 / 且无 *，只匹配网站根路径 /，不拦截子页面）
+// 3. 精确列表路径：xiaohongshu.com/explore （无 *，只匹配 /explore，不拦截 /explore/675xxx 详情页）
+// 4. 通配路径：reddit.com/r/* 或 !reddit.com/r/*/comments/* （含 * 通配匹配）
+// 5. 正则表达式：/regex/
 export function matchesBlacklistPattern(urlObj, pattern) {
     const raw = (pattern || '').trim();
     if (!raw || raw.startsWith('#')) return false;
@@ -59,23 +133,48 @@ export function matchesBlacklistPattern(urlObj, pattern) {
         }
     }
 
-    const trimmed = raw.toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
-    if (!trimmed) return false;
+    const withoutProto = raw.toLowerCase().replace(/^https?:\/\//, '');
+    if (!withoutProto) return false;
 
-    // 含路径规则（如 github.com/settings* 或 example.com/login）
-    if (trimmed.includes('/')) {
-        const hostAndPath = `${urlObj.host}${urlObj.pathname}`.toLowerCase().replace(/\/+$/, '');
-        const hostNoWwwAndPath = hostAndPath.replace(/^www\./, '');
-        if (trimmed.includes('*')) {
-            const escaped = trimmed.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
-            const regex = new RegExp(`^${escaped}$`, 'i');
-            return regex.test(hostAndPath) || regex.test(hostNoWwwAndPath);
+    // 含路径规则（包含 /）
+    if (withoutProto.includes('/')) {
+        const slashIdx = withoutProto.indexOf('/');
+        const patternHost = withoutProto.slice(0, slashIdx);
+        const patternPathRaw = withoutProto.slice(slashIdx); // 以 / 开头
+
+        // 先校验域名部分是否匹配
+        if (!matchesHostOnly(urlObj, patternHost)) {
+            return false;
         }
-        return hostAndPath === trimmed ||
-            hostNoWwwAndPath === trimmed ||
-            hostAndPath.startsWith(`${trimmed}/`) ||
-            hostNoWwwAndPath.startsWith(`${trimmed}/`);
+
+        const actualPath = (urlObj.pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+
+        // 如果规则包含 * 通配符（如 /r/* 或 /search*）
+        if (patternPathRaw.includes('*')) {
+            const normalizedPatternPath = patternPathRaw.length > 1
+                ? patternPathRaw.replace(/\/+$/, '')
+                : '/';
+            const escaped = normalizedPatternPath
+                .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+                .replace(/\*/g, '.*');
+            // 同时对原始 pathname 和去尾斜杠 pathname 测试，确保 /r/*/comments/* 能匹配各种结尾
+            const rawActualPath = (urlObj.pathname || '/').toLowerCase();
+            const regex = new RegExp(`^${escaped}$`, 'i');
+            return regex.test(actualPath) || regex.test(rawActualPath);
+        }
+
+        // 不含 * 通配符：严格精确匹配该路径本身（例如 / 仅匹配首页，/explore 仅匹配发现页，放行 /explore/675xxx）
+        const expectedPath = patternPathRaw.replace(/\/+$/, '') || '/';
+        return actualPath === expectedPath;
     }
+
+    // 纯域名/端口匹配
+    return matchesHostOnly(urlObj, withoutProto);
+}
+
+function matchesHostOnly(urlObj, hostPattern) {
+    const trimmed = hostPattern.trim().toLowerCase();
+    if (!trimmed) return false;
 
     const target = trimmed.includes(':')
         ? `${urlObj.hostname}:${urlObj.port}`.toLowerCase()
@@ -96,43 +195,68 @@ export function matchesBlacklistPattern(urlObj, pattern) {
     return target === trimmed || target === `www.${trimmed}`;
 }
 
-// 判断 URL 是否在自动采集黑名单中（同时自动排除用户配置的 Blinko 服务端地址）
+// 判断 URL 是否在自动采集黑名单中
+// 返回 { blacklisted: boolean, explicitlyAllowed: boolean, reason: string|null, matchedRule: string|null }
 export function isUrlBlacklisted(rawUrl, settings = {}) {
     try {
         const urlObj = new URL(rawUrl);
         if (!['http:', 'https:'].includes(urlObj.protocol)) {
-            return { blacklisted: true, reason: 'protocol', matchedRule: urlObj.protocol };
+            return { blacklisted: true, explicitlyAllowed: false, reason: 'protocol', matchedRule: urlObj.protocol };
         }
 
         if (settings?.targetUrl) {
             try {
                 const blinkoUrl = new URL(settings.targetUrl.trim());
                 if (blinkoUrl.host.toLowerCase() === urlObj.host.toLowerCase()) {
-                    return { blacklisted: true, reason: 'blinkoSelf', matchedRule: blinkoUrl.host };
+                    return { blacklisted: true, explicitlyAllowed: false, reason: 'blinkoSelf', matchedRule: blinkoUrl.host };
                 }
             } catch (_) {
                 // ignore invalid targetUrl
             }
         }
 
-        let rawList = settings?.autoCaptureExcludeDomains;
-        if (rawList === undefined || rawList === LEGACY_DEFAULT_BLACKLIST) {
-            rawList = DEFAULT_AUTO_CAPTURE_BLACKLIST;
-        }
+        const patterns = parseBlacklistPatterns(settings?.autoCaptureExcludeDomains);
 
-        const patterns = parseBlacklistPatterns(rawList);
-        for (const pattern of patterns) {
-            if (matchesBlacklistPattern(urlObj, pattern)) {
-                return { blacklisted: true, reason: 'rule', matchedRule: pattern };
+        // 先分离 ! 白名单放行规则与普通黑名单规则；! 规则优先级更高（允许从通配黑名单中穿透放行详情页）
+        const allowRules = [];
+        const blockRules = [];
+        for (const p of patterns) {
+            if (p.startsWith('!') && p.length > 1) {
+                allowRules.push(p);
+            } else {
+                blockRules.push(p);
             }
         }
-        return { blacklisted: false, reason: null, matchedRule: null };
+
+        for (const allowRule of allowRules) {
+            const innerPattern = allowRule.slice(1).trim();
+            if (innerPattern && matchesBlacklistPattern(urlObj, innerPattern)) {
+                return {
+                    blacklisted: false,
+                    explicitlyAllowed: true,
+                    reason: 'allowRule',
+                    matchedRule: allowRule
+                };
+            }
+        }
+
+        for (const blockRule of blockRules) {
+            if (matchesBlacklistPattern(urlObj, blockRule)) {
+                return {
+                    blacklisted: true,
+                    explicitlyAllowed: false,
+                    reason: 'rule',
+                    matchedRule: blockRule
+                };
+            }
+        }
+
+        return { blacklisted: false, explicitlyAllowed: false, reason: null, matchedRule: null };
     } catch (_) {
-        return { blacklisted: true, reason: 'invalidUrl', matchedRule: null };
+        return { blacklisted: true, explicitlyAllowed: false, reason: 'invalidUrl', matchedRule: null };
     }
 }
 
-// 获取用于一键加黑/移出黑名单的规范域名（去除开头的 www.）
 export function getCanonicalDomainForBlacklist(rawUrl) {
     try {
         const urlObj = new URL(rawUrl);
@@ -143,56 +267,84 @@ export function getCanonicalDomainForBlacklist(rawUrl) {
     }
 }
 
-// 切换某个域名在黑名单中的状态，返回 { added, domain, updatedText }
+// 获取当前页面的精确路径规则（例如 zhihu.com/ 或 xiaohongshu.com/explore）
+export function getExactPathRuleForUrl(rawUrl) {
+    try {
+        const urlObj = new URL(rawUrl);
+        if (!['http:', 'https:'].includes(urlObj.protocol)) return '';
+        const domain = urlObj.hostname.toLowerCase().replace(/^www\./, '');
+        const cleanPath = (urlObj.pathname || '/').replace(/\/+$/, '');
+        return cleanPath ? `${domain}${cleanPath}` : `${domain}/`;
+    } catch (_) {
+        return '';
+    }
+}
+
+// 切换整站域名黑名单
 export function toggleDomainInBlacklist(rawUrl, currentExcludeText) {
     const domain = getCanonicalDomainForBlacklist(rawUrl);
     if (!domain) {
         throw new Error('当前页面不支持加入域名黑名单');
     }
 
-    let urlObj;
-    try {
-        urlObj = new URL(rawUrl);
-    } catch (_) {
-        throw new Error('无效的页面URL');
-    }
+    const baseText = resolveEffectiveBlacklistText(currentExcludeText);
+    const lines = baseText.split(/\r?\n/);
 
-    const baseText = (currentExcludeText === undefined || currentExcludeText === LEGACY_DEFAULT_BLACKLIST)
-        ? DEFAULT_AUTO_CAPTURE_BLACKLIST
-        : String(currentExcludeText || '');
-
-    const lines = baseText
-        .split(/\r?\n/)
-        .map(l => l.trim())
-        .filter(Boolean);
-
-    // 检查现有行中是否有匹配当前域名的规则
-    const matchingIndices = [];
-    lines.forEach((line, idx) => {
-        if (!line.startsWith('#') && matchesBlacklistPattern(urlObj, line)) {
-            matchingIndices.push(idx);
-        }
+    // 检查是否存在针对整个域名的黑名单行（不含路径 / 且非 ! 开头）
+    const domainTargets = new Set([domain, `*.${domain}`, `www.${domain}`]);
+    const hasWholeDomainRule = lines.some(l => {
+        const t = l.trim().toLowerCase();
+        return domainTargets.has(t);
     });
 
-    if (matchingIndices.length > 0) {
-        // 从黑名单移除匹配的规则
-        const remaining = lines.filter((_, idx) => !matchingIndices.includes(idx));
+    if (hasWholeDomainRule) {
+        const remaining = lines.filter(l => !domainTargets.has(l.trim().toLowerCase()));
         return {
             added: false,
             domain,
-            updatedText: remaining.join('\n')
+            updatedText: remaining.join('\n').replace(/\n{3,}/g, '\n\n').trim()
         };
     } else {
-        // 加入黑名单（同时添加 domain 和 *.domain 以覆盖所有子域名，除非是 IP）
+        const trimmedLines = lines.map(l => l.trimEnd());
         const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(domain) || domain === 'localhost';
-        lines.push(domain);
-        if (!isIp && domain.includes('.') && !lines.includes(`*.${domain}`)) {
-            lines.push(`*.${domain}`);
+        trimmedLines.push(domain);
+        if (!isIp && domain.includes('.')) {
+            trimmedLines.push(`*.${domain}`);
         }
         return {
             added: true,
             domain,
-            updatedText: lines.join('\n')
+            updatedText: trimmedLines.join('\n').trim()
+        };
+    }
+}
+
+// 切换“仅屏蔽当前列表路径（放行子详情页）”规则
+export function toggleExactPathInBlacklist(rawUrl, currentExcludeText) {
+    const pathRule = getExactPathRuleForUrl(rawUrl);
+    if (!pathRule) {
+        throw new Error('当前页面不支持路径规则');
+    }
+
+    const baseText = resolveEffectiveBlacklistText(currentExcludeText);
+    const lines = baseText.split(/\r?\n/);
+    const lowerRule = pathRule.toLowerCase();
+
+    const exists = lines.some(l => l.trim().toLowerCase() === lowerRule);
+    if (exists) {
+        const remaining = lines.filter(l => l.trim().toLowerCase() !== lowerRule);
+        return {
+            added: false,
+            pathRule,
+            updatedText: remaining.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+        };
+    } else {
+        const trimmedLines = lines.map(l => l.trimEnd());
+        trimmedLines.push(pathRule);
+        return {
+            added: true,
+            pathRule,
+            updatedText: trimmedLines.join('\n').trim()
         };
     }
 }

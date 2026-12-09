@@ -2,7 +2,7 @@ import { loadSettings, resetSettings, fetchAiConfig, defaultSettings } from './s
 import { initializeUIListeners, showStatus, hideStatus } from './ui.js';
 import { loadQuickNote, initializeQuickNoteListeners } from './quickNote.js';
 import { checkSummaryState, initializeSummaryListeners, handleSummaryResponse } from './summary.js';
-import { isUrlBlacklisted, getCanonicalDomainForBlacklist, toggleDomainInBlacklist } from './blacklist.js';
+import { isUrlBlacklisted, getCanonicalDomainForBlacklist, getExactPathRuleForUrl, toggleDomainInBlacklist, toggleExactPathInBlacklist, resolveEffectiveBlacklistText } from './blacklist.js';
 
 let prefersColorSchemeWatcher = null;
 
@@ -201,9 +201,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return false;  // 不保持消息通道开放
 });
 
-// 初始化弹窗中的一键黑名单切换按钮
+// 初始化弹窗中的一键黑名单（整站域名 / 仅当前列表路径）切换按钮
 async function initializeBlacklistButton(initialSettings) {
     const btn = document.getElementById('toggleBlacklistBtn');
+    const pathBtn = document.getElementById('togglePathBlacklistBtn');
     if (!btn) return;
 
     let [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -214,10 +215,23 @@ async function initializeBlacklistButton(initialSettings) {
     }
 
     const domain = getCanonicalDomainForBlacklist(tab.url);
+    const exactPathRule = getExactPathRuleForUrl(tab.url);
     if (!domain) {
         btn.disabled = true;
         btn.textContent = chrome.i18n.getMessage('blacklistUnsupportedPage') || '当前页面不支持自动采集';
         return;
+    }
+
+    function hasWholeDomainBlock(settingsObj) {
+        const text = resolveEffectiveBlacklistText(settingsObj?.autoCaptureExcludeDomains);
+        const targets = new Set([domain, `*.${domain}`, `www.${domain}`]);
+        return text.split(/\r?\n/).some(l => targets.has(l.trim().toLowerCase()));
+    }
+
+    function hasExactPathBlock(settingsObj) {
+        if (!exactPathRule) return false;
+        const text = resolveEffectiveBlacklistText(settingsObj?.autoCaptureExcludeDomains);
+        return text.split(/\r?\n/).some(l => l.trim().toLowerCase() === exactPathRule.toLowerCase());
     }
 
     function refreshBtnUI(currentSettings) {
@@ -225,13 +239,28 @@ async function initializeBlacklistButton(initialSettings) {
         if (check.blacklisted && check.reason === 'blinkoSelf') {
             btn.disabled = true;
             btn.textContent = chrome.i18n.getMessage('blacklistBlinkoSelfState', [domain]) || `已自动排除 Blinko 自身站点 (${domain})`;
+            if (pathBtn) pathBtn.style.display = 'none';
             return;
         }
+
+        const wholeDomainBlocked = hasWholeDomainBlock(currentSettings);
+        const exactPathBlocked = hasExactPathBlock(currentSettings);
+
         btn.disabled = false;
-        if (check.blacklisted) {
-            btn.textContent = chrome.i18n.getMessage('removeFromBlacklistButton', [domain]) || `🚫 ${domain} 已在黑名单（点击恢复自动采集）`;
+        if (wholeDomainBlocked) {
+            btn.textContent = chrome.i18n.getMessage('removeFromBlacklistButton', [domain]) || `🚫 ${domain} 整站已在黑名单（点击恢复）`;
+            if (pathBtn) pathBtn.style.display = 'none';
         } else {
-            btn.textContent = chrome.i18n.getMessage('addToBlacklistButton', [domain]) || `➕ 将 ${domain} 加入自动采集黑名单`;
+            btn.textContent = chrome.i18n.getMessage('addToBlacklistButton', [domain]) || `➕ 将 ${domain} 整站加入黑名单`;
+            if (pathBtn && exactPathRule) {
+                pathBtn.style.display = 'block';
+                const shortDisplay = exactPathRule.length > 34 ? exactPathRule.slice(0, 34) + '…' : exactPathRule;
+                if (exactPathBlocked) {
+                    pathBtn.textContent = chrome.i18n.getMessage('removePathFromBlacklistButton', [shortDisplay]) || `📑 当前列表路径已屏蔽 (${shortDisplay}) — 点击恢复`;
+                } else {
+                    pathBtn.textContent = chrome.i18n.getMessage('addPathToBlacklistButton', [shortDisplay]) || `📑 仅屏蔽当前列表路径 (${shortDisplay}，放行详情页)`;
+                }
+            }
         }
     }
 
@@ -249,14 +278,36 @@ async function initializeBlacklistButton(initialSettings) {
             refreshBtnUI(currentSettings);
 
             const msg = res.added
-                ? (chrome.i18n.getMessage('blacklistAddedToast', [res.domain]) || `已将 ${res.domain} 加入自动采集黑名单`)
-                : (chrome.i18n.getMessage('blacklistRemovedToast', [res.domain]) || `已将 ${res.domain} 移出自动采集黑名单`);
+                ? (chrome.i18n.getMessage('blacklistAddedToast', [res.domain]) || `已将 ${res.domain} 整站加入黑名单`)
+                : (chrome.i18n.getMessage('blacklistRemovedToast', [res.domain]) || `已将 ${res.domain} 移出整站黑名单`);
             showStatus(msg, 'success');
             setTimeout(hideStatus, 2000);
         } catch (err) {
             showStatus(err.message, 'error');
         }
     });
+
+    if (pathBtn) {
+        pathBtn.addEventListener('click', async () => {
+            try {
+                const latest = await chrome.storage.sync.get('settings');
+                const merged = { ...JSON.parse(JSON.stringify(defaultSettings)), ...(latest.settings || {}) };
+                const res = toggleExactPathInBlacklist(tab.url, merged.autoCaptureExcludeDomains);
+                merged.autoCaptureExcludeDomains = res.updatedText;
+                await chrome.storage.sync.set({ settings: merged });
+                currentSettings = merged;
+                refreshBtnUI(currentSettings);
+
+                const msg = res.added
+                    ? (chrome.i18n.getMessage('pathBlacklistAddedToast', [res.pathRule]) || `已屏蔽列表路径 ${res.pathRule}（子详情页仍可正常采集）`)
+                    : (chrome.i18n.getMessage('pathBlacklistRemovedToast', [res.pathRule]) || `已恢复路径 ${res.pathRule} 的自动采集`);
+                showStatus(msg, 'success');
+                setTimeout(hideStatus, 2200);
+            } catch (err) {
+                showStatus(err.message, 'error');
+            }
+        });
+    }
 }
 
 // 在popup关闭时通知background

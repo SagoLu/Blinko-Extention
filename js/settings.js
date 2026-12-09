@@ -1,6 +1,6 @@
 import { showStatus } from './ui.js';
 import { normalizeAuthToken, normalizeBlinkoApiBaseUrl } from './api.js';
-import { DEFAULT_AUTO_CAPTURE_BLACKLIST, LEGACY_DEFAULT_BLACKLIST } from './blacklist.js';
+import { DEFAULT_AUTO_CAPTURE_BLACKLIST, resolveEffectiveBlacklistText } from './blacklist.js';
 
 // 默认设置
 const defaultSettings = {
@@ -55,6 +55,7 @@ const defaultSettings = {
     domainPromptMappings: [],   // 域名特定模板映射
     theme: 'system',            // 主题设置: 'light', 'dark', 'system'
     enableAutoCapture: true,    // 是否启用浏览超时自动采集
+    skipWaterfallPages: true,   // 自动识别并跳过瀑布流/列表聚合页
     autoCaptureDelay: 30,       // 自动采集浏览停留时间阈值（秒）
     autoCaptureMode: 'dom',     // 自动采集模式: 'dom' | 'jina' | 'summary'
     autoCaptureMinLength: 200,  // 自动采集最少正文字数
@@ -123,15 +124,14 @@ async function loadSettings() {
             settings.extractTag = settings.extractTag !== undefined ? settings.extractTag : defaultSettings.extractTag;
             settings.theme = settings.theme || defaultSettings.theme; // 确保 theme 有默认值
             settings.enableAutoCapture = settings.enableAutoCapture !== undefined ? settings.enableAutoCapture : defaultSettings.enableAutoCapture;
+            settings.skipWaterfallPages = settings.skipWaterfallPages !== undefined ? settings.skipWaterfallPages : defaultSettings.skipWaterfallPages;
             settings.autoCaptureDelay = settings.autoCaptureDelay !== undefined ? Number(settings.autoCaptureDelay) || defaultSettings.autoCaptureDelay : defaultSettings.autoCaptureDelay;
             settings.autoCaptureMode = settings.autoCaptureMode || defaultSettings.autoCaptureMode;
             settings.autoCaptureMinLength = settings.autoCaptureMinLength !== undefined ? Number(settings.autoCaptureMinLength) : defaultSettings.autoCaptureMinLength;
             settings.autoCaptureTag = settings.autoCaptureTag !== undefined ? settings.autoCaptureTag : defaultSettings.autoCaptureTag;
             settings.includeAutoCaptureUrl = settings.includeAutoCaptureUrl !== undefined ? settings.includeAutoCaptureUrl : defaultSettings.includeAutoCaptureUrl;
             settings.autoCaptureNotification = settings.autoCaptureNotification !== undefined ? settings.autoCaptureNotification : defaultSettings.autoCaptureNotification;
-            settings.autoCaptureExcludeDomains = (settings.autoCaptureExcludeDomains !== undefined && settings.autoCaptureExcludeDomains !== LEGACY_DEFAULT_BLACKLIST)
-                ? settings.autoCaptureExcludeDomains
-                : defaultSettings.autoCaptureExcludeDomains;
+            settings.autoCaptureExcludeDomains = resolveEffectiveBlacklistText(settings.autoCaptureExcludeDomains);
  
             // 确保 domainPromptMappings 是一个数组
             if (!Array.isArray(settings.domainPromptMappings)) {
@@ -164,6 +164,7 @@ async function loadSettings() {
             'saveWebImages': settings.saveWebImages !== false,
             'extractTag': settings.extractTag || '',
             'enableAutoCapture': settings.enableAutoCapture !== false,
+            'skipWaterfallPages': settings.skipWaterfallPages !== false,
             'autoCaptureDelay': (settings.autoCaptureDelay || defaultSettings.autoCaptureDelay).toString(),
             'autoCaptureMode': settings.autoCaptureMode || defaultSettings.autoCaptureMode,
             'autoCaptureMinLength': (settings.autoCaptureMinLength !== undefined ? settings.autoCaptureMinLength : defaultSettings.autoCaptureMinLength).toString(),
@@ -237,7 +238,7 @@ async function resetSettings() {
         document.getElementById('saveWebImages').checked = settings.saveWebImages;
         document.getElementById('extractTag').value = settings.extractTag;
         const autoCaptureFields = [
-            'enableAutoCapture', 'autoCaptureDelay', 'autoCaptureMode',
+            'enableAutoCapture', 'skipWaterfallPages', 'autoCaptureDelay', 'autoCaptureMode',
             'autoCaptureMinLength', 'autoCaptureTag', 'includeAutoCaptureUrl',
             'autoCaptureNotification', 'autoCaptureExcludeDomains'
         ];

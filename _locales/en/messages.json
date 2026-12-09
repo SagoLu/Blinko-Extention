@@ -714,8 +714,32 @@
     "description": "Excluded domains placeholder"
   },
   "autoCaptureExcludeDomainsHelp": {
-    "message": "Pre-configured with github.com, GitLab, Gitee, search engines, webmail, and private LAN IPs. Supports *.domain.com, domain.com/path/*, and /regex/. Your Blinko server is excluded automatically.",
+    "message": "Supports: (1) whole domain (github.com); (2) exact feed path without * so sub-detail pages remain allowed (e.g., xiaohongshu.com/explore, zhihu.com/); (3) wildcard path (reddit.com/r/*); (4) ! allow rule (!reddit.com/r/*/comments/*).",
     "description": "Excluded domains help text"
+  },
+  "skipWaterfallPagesLabel": {
+    "message": "Automatically Detect & Skip Waterfall / Feed List Pages",
+    "description": "Skip waterfall pages toggle label"
+  },
+  "skipWaterfallPagesHelp": {
+    "message": "Uses DOM card structure, link density, and infinite-scroll detection to skip feed lists while capturing single articles or opened detail modals.",
+    "description": "Skip waterfall pages help text"
+  },
+  "addPathToBlacklistButton": {
+    "message": "📑 Block Exact Feed Path Only ($1, allow detail pages)",
+    "description": "Block exact path button"
+  },
+  "removePathFromBlacklistButton": {
+    "message": "📑 Feed Path Blocked ($1) — Click to Re-enable",
+    "description": "Unblock exact path button"
+  },
+  "pathBlacklistAddedToast": {
+    "message": "Blocked feed path $1 (detail pages remain enabled)",
+    "description": "Blocked path toast"
+  },
+  "pathBlacklistRemovedToast": {
+    "message": "Re-enabled auto-capture on path $1",
+    "description": "Unblocked path toast"
   },
   "clearAutoCaptureHistoryButton": {
     "message": "Clear Auto-Captured URL History",

@@ -702,8 +702,32 @@
     "description": "排除域名占位符"
   },
   "autoCaptureExcludeDomainsHelp": {
-    "message": "默认已内置 github.com、GitLab、Gitee、主流搜索引擎、网页邮箱及内网网段；支持 *.domain.com 通配符、domain.com/path/* 路径规则及 /正则/。你的 Blinko 自身站点会自动排除。",
+    "message": "支持 4 种规则：① 整站拉黑（github.com）；② 仅屏蔽瀑布流路径但放行子详情页（如 xiaohongshu.com/explore、zhihu.com/，不加 *）；③ 通配符路径（reddit.com/r/*）；④ ! 白名单穿透放行（!reddit.com/r/*/comments/*）。已内置知乎、小红书、X、掘金、V2EX、Linux.do 等列表流预设。",
     "description": "排除域名说明"
+  },
+  "skipWaterfallPagesLabel": {
+    "message": "自动识别并跳过瀑布流 / 列表聚合页",
+    "description": "自动跳过瀑布流开关标签"
+  },
+  "skipWaterfallPagesHelp": {
+    "message": "通过页面多卡片密度、链接占比与无限滚动自动跳过信息流列表页；当你点进单个帖子或打开详情浮层阅读达标时才自动采集（仅抓取详情弹窗正文，不混入背景列表）。",
+    "description": "自动跳过瀑布流帮助文本"
+  },
+  "addPathToBlacklistButton": {
+    "message": "📑 仅屏蔽当前列表路径 ($1，放行子详情页)",
+    "description": "仅屏蔽当前路径按钮"
+  },
+  "removePathFromBlacklistButton": {
+    "message": "📑 当前列表路径已屏蔽 ($1) — 点击恢复",
+    "description": "取消屏蔽当前路径按钮"
+  },
+  "pathBlacklistAddedToast": {
+    "message": "已仅屏蔽路径 $1，点进单篇详情页仍可正常采集",
+    "description": "屏蔽路径成功提示"
+  },
+  "pathBlacklistRemovedToast": {
+    "message": "已恢复路径 $1 的自动采集",
+    "description": "恢复路径成功提示"
   },
   "clearAutoCaptureHistoryButton": {
     "message": "清除已采集URL去重缓存",

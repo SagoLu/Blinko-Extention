@@ -1,40 +1,38 @@
-// 自动采集内容脚本：统计页面实际可见浏览时长，达到阈值后静默采集到 Blinko
+// 自动采集内容脚本：统计页面实际可见浏览时长，自动跳过瀑布流/列表页并在进入单项详情页后静默采集到 Blinko
 (function initAutoCapture() {
-    // 仅在顶层窗口且为 http/https 页面时运行，避免 iframe 广告或浏览器内部页误触发
     if (window.top !== window.self) return;
     if (!['http:', 'https:'].includes(window.location.protocol)) return;
 
-    const LEGACY_DEFAULT_EXCLUDE_DOMAINS = [
-        'localhost',
-        '127.0.0.1',
-        'google.com',
-        '*.google.com',
-        'bing.com',
-        '*.bing.com',
-        'baidu.com',
-        '*.baidu.com'
+    const LEGACY_DEFAULT_V1 = [
+        'localhost', '127.0.0.1', 'google.com', '*.google.com',
+        'bing.com', '*.bing.com', 'baidu.com', '*.baidu.com'
+    ].join('\n');
+
+    const LEGACY_DEFAULT_V2 = [
+        'localhost', '127.0.0.1', '192.168.*', '10.*',
+        'github.com', '*.github.com', 'gitlab.com', '*.gitlab.com',
+        'gitee.com', '*.gitee.com', 'google.com', '*.google.com',
+        'bing.com', '*.bing.com', 'baidu.com', '*.baidu.com',
+        'mail.qq.com', 'wx.qq.com', 'outlook.live.com'
     ].join('\n');
 
     const DEFAULT_EXCLUDE_DOMAINS = [
-        'localhost',
-        '127.0.0.1',
-        '192.168.*',
-        '10.*',
-        'github.com',
-        '*.github.com',
-        'gitlab.com',
-        '*.gitlab.com',
-        'gitee.com',
-        '*.gitee.com',
-        'google.com',
-        '*.google.com',
-        'bing.com',
-        '*.bing.com',
-        'baidu.com',
-        '*.baidu.com',
-        'mail.qq.com',
-        'wx.qq.com',
-        'outlook.live.com'
+        'localhost', '127.0.0.1', '192.168.*', '10.*',
+        'github.com', '*.github.com', 'gitlab.com', '*.gitlab.com',
+        'gitee.com', '*.gitee.com', 'google.com', '*.google.com',
+        'bing.com', '*.bing.com', 'baidu.com', '*.baidu.com',
+        'mail.qq.com', 'wx.qq.com', 'outlook.live.com',
+        'zhihu.com/', 'zhihu.com/hot', 'zhihu.com/follow', 'zhihu.com/search*',
+        'xiaohongshu.com/', 'xiaohongshu.com/explore', 'xiaohongshu.com/search_result*',
+        'x.com/home', 'x.com/explore', 'x.com/search*',
+        'twitter.com/home', 'twitter.com/explore',
+        'weibo.com/', 'weibo.com/hot*',
+        'juejin.cn/', 'juejin.cn/recommended', 'juejin.cn/following', 'juejin.cn/search*',
+        'sspai.com/',
+        'v2ex.com/', 'v2ex.com/go/*',
+        'linux.do/', 'linux.do/latest*', 'linux.do/top*', 'linux.do/categories*', 'linux.do/c/*',
+        'reddit.com/', 'reddit.com/r/*', '!reddit.com/r/*/comments/*',
+        'bilibili.com/'
     ].join('\n');
 
     let currentSettings = null;
@@ -44,7 +42,11 @@
     let captureInFlight = false;
     let tickTimer = null;
 
-    // 规范化 URL 用于去重：移除 hash 锚点和常见追踪参数
+    // 用于检测瀑布流无限滚动（Infinite Scroll）页面高度连续暴涨次数
+    let baselineScrollHeight = 0;
+    let scrollGrowCount = 0;
+
+    // 规范化 URL 用于去重：移除 hash 锚点与常见追踪参数（包括小红书临时 xsec_token 之外的追踪后缀）
     function normalizeUrlForDedup(rawUrl) {
         try {
             const parsed = new URL(rawUrl);
@@ -62,8 +64,28 @@
         }
     }
 
-    // 域名/路径黑名单通配匹配（支持 github.com, *.github.com, 192.168.*, example.com/admin/*, /regex/）
-    function matchesHostPattern(urlObj, pattern) {
+    function matchesHostOnly(urlObj, hostPattern) {
+        const trimmed = hostPattern.trim().toLowerCase();
+        if (!trimmed) return false;
+
+        const target = trimmed.includes(':')
+            ? `${urlObj.hostname}:${urlObj.port}`.toLowerCase()
+            : urlObj.hostname.toLowerCase();
+
+        if (trimmed === target) return true;
+        if (trimmed.startsWith('*.')) {
+            const baseDomain = trimmed.slice(2);
+            return target === baseDomain || target.endsWith(`.${baseDomain}`);
+        }
+        if (trimmed.includes('*')) {
+            const escaped = trimmed.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+            return new RegExp(`^${escaped}$`, 'i').test(target);
+        }
+        return target === trimmed || target === `www.${trimmed}`;
+    }
+
+    // 支持精确列表路径（如 xiaohongshu.com/explore 仅拦截列表，放行 /explore/675xxx）、通配符 * 与 /正则/
+    function matchesPattern(urlObj, pattern) {
         const raw = (pattern || '').trim();
         if (!raw || raw.startsWith('#')) return false;
 
@@ -75,75 +97,81 @@
             }
         }
 
-        const trimmed = raw.toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
-        if (!trimmed) return false;
+        const withoutProto = raw.toLowerCase().replace(/^https?:\/\//, '');
+        if (!withoutProto) return false;
 
-        if (trimmed.includes('/')) {
-            const hostAndPath = `${urlObj.host}${urlObj.pathname}`.toLowerCase().replace(/\/+$/, '');
-            const hostNoWwwAndPath = hostAndPath.replace(/^www\./, '');
-            if (trimmed.includes('*')) {
-                const escaped = trimmed.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+        if (withoutProto.includes('/')) {
+            const slashIdx = withoutProto.indexOf('/');
+            const patternHost = withoutProto.slice(0, slashIdx);
+            const patternPathRaw = withoutProto.slice(slashIdx);
+
+            if (!matchesHostOnly(urlObj, patternHost)) return false;
+
+            const actualPath = (urlObj.pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+            if (patternPathRaw.includes('*')) {
+                const normalizedPatternPath = patternPathRaw.length > 1
+                    ? patternPathRaw.replace(/\/+$/, '')
+                    : '/';
+                const escaped = normalizedPatternPath
+                    .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+                    .replace(/\*/g, '.*');
+                const rawActualPath = (urlObj.pathname || '/').toLowerCase();
                 const regex = new RegExp(`^${escaped}$`, 'i');
-                return regex.test(hostAndPath) || regex.test(hostNoWwwAndPath);
+                return regex.test(actualPath) || regex.test(rawActualPath);
             }
-            return hostAndPath === trimmed ||
-                hostNoWwwAndPath === trimmed ||
-                hostAndPath.startsWith(`${trimmed}/`) ||
-                hostNoWwwAndPath.startsWith(`${trimmed}/`);
+
+            const expectedPath = patternPathRaw.replace(/\/+$/, '') || '/';
+            return actualPath === expectedPath;
         }
 
-        const target = trimmed.includes(':')
-            ? `${urlObj.hostname}:${urlObj.port}`.toLowerCase()
-            : urlObj.hostname.toLowerCase();
-
-        if (trimmed === target) return true;
-
-        // *.example.com 同时匹配 example.com 与 sub.example.com
-        if (trimmed.startsWith('*.')) {
-            const baseDomain = trimmed.slice(2);
-            return target === baseDomain || target.endsWith(`.${baseDomain}`);
-        }
-
-        // 通用通配符（例如 192.168.*）
-        if (trimmed.includes('*')) {
-            const escaped = trimmed.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
-            return new RegExp(`^${escaped}$`, 'i').test(target);
-        }
-
-        // 普通域名同时匹配裸域和 www 子域
-        return target === trimmed || target === `www.${trimmed}`;
+        return matchesHostOnly(urlObj, withoutProto);
     }
 
-    // 检查当前 URL 是否在排除列表中（自动排除用户自己的 Blinko 服务地址）
-    function isUrlExcluded(rawUrl, settings) {
+    // 检查黑名单与 ! 白名单穿透规则
+    function evaluateUrlRules(rawUrl, settings) {
         try {
             const urlObj = new URL(rawUrl);
 
-            // 自动跳过 Blinko 自身站点，防止浏览笔记库时递归采集自己
             if (settings.targetUrl) {
                 try {
                     const blinkoUrl = new URL(settings.targetUrl.trim());
                     if (blinkoUrl.host.toLowerCase() === urlObj.host.toLowerCase()) {
-                        return true;
+                        return { excluded: true, explicitlyAllowed: false };
                     }
-                } catch (_) {
-                    // 忽略无效的 targetUrl
-                }
+                } catch (_) {}
             }
 
-            const rawPatterns = (settings.autoCaptureExcludeDomains !== undefined &&
-                settings.autoCaptureExcludeDomains !== LEGACY_DEFAULT_EXCLUDE_DOMAINS)
-                ? settings.autoCaptureExcludeDomains
+            const savedText = settings.autoCaptureExcludeDomains;
+            const rawPatterns = (savedText !== undefined &&
+                savedText !== LEGACY_DEFAULT_V1 &&
+                savedText !== LEGACY_DEFAULT_V2)
+                ? savedText
                 : DEFAULT_EXCLUDE_DOMAINS;
 
             const patterns = String(rawPatterns)
                 .split(/[\n,;]+/)
                 .map(s => s.trim())
-                .filter(Boolean);
+                .filter(s => s && !s.startsWith('#'));
 
-            return patterns.some(pattern => matchesHostPattern(urlObj, pattern));
+            const allowRules = patterns.filter(p => p.startsWith('!') && p.length > 1);
+            const blockRules = patterns.filter(p => !p.startsWith('!'));
+
+            // ! 白名单规则优先穿透放行
+            for (const allowRule of allowRules) {
+                if (matchesPattern(urlObj, allowRule.slice(1).trim())) {
+                    return { excluded: false, explicitlyAllowed: true };
+                }
+            }
+
+            for (const blockRule of blockRules) {
+                if (matchesPattern(urlObj, blockRule)) {
+                    return { excluded: true, explicitlyAllowed: false };
+                }
+            }
+
+            return { excluded: false, explicitlyAllowed: false };
         } catch (e) {
-            return true;
+            return { excluded: true, explicitlyAllowed: false };
         }
     }
 
@@ -152,6 +180,8 @@
         activeVisibleSeconds = 0;
         capturedForCurrentUrl = false;
         captureInFlight = false;
+        baselineScrollHeight = document.documentElement?.scrollHeight || 0;
+        scrollGrowCount = 0;
     }
 
     async function refreshSettings() {
@@ -163,22 +193,33 @@
         }
     }
 
-    async function triggerAutoCapture() {
+    async function triggerAutoCapture(ruleEval) {
         if (captureInFlight || capturedForCurrentUrl || !currentSettings) return;
+
+        // 若未被 ! 白名单显式强制放行，且启用了“自动跳过瀑布流/列表页”开关，则检测页面结构
+        if (!ruleEval.explicitlyAllowed && currentSettings.skipWaterfallPages !== false) {
+            if (typeof window.detectWaterfallOrListPage === 'function') {
+                const detection = window.detectWaterfallOrListPage({ scrollGrowCount });
+                if (detection.isWaterfall) {
+                    console.debug('[Blinko AutoCapture] 识别为瀑布流/列表页，跳过采集:', window.location.href, detection);
+                    capturedForCurrentUrl = true;
+                    return;
+                }
+            }
+        }
 
         const minLength = Math.max(0, parseInt(currentSettings.autoCaptureMinLength, 10) || 200);
         const readableContent = typeof window.extractReadableContent === 'function'
             ? window.extractReadableContent()
             : (typeof window.extractPageContent === 'function' ? window.extractPageContent() : document.body?.innerText || '');
 
-        // 正文字数未达标时不采集（可能为空白页、登录框或懒加载尚未渲染完）
         if (!readableContent || readableContent.trim().length < minLength) {
             return;
         }
 
-        const rawContent = typeof window.extractPageContent === 'function'
-            ? window.extractPageContent()
-            : readableContent;
+        const itemTitle = typeof window.extractActiveItemTitle === 'function'
+            ? window.extractActiveItemTitle()
+            : (document.title || window.location.hostname);
 
         captureInFlight = true;
         const targetNormalizedUrl = currentNormalizedUrl;
@@ -188,22 +229,34 @@
                 action: 'autoCapturePage',
                 url: window.location.href,
                 normalizedUrl: targetNormalizedUrl,
-                title: document.title || window.location.hostname,
+                title: itemTitle,
                 content: readableContent,
-                rawContent: rawContent
+                // 使用聚焦后的 readableContent 作为 AI 摘要输入，防止详情弹窗模式下把底层背景喂给 AI
+                rawContent: readableContent
             });
 
-            // 如果成功采集或后台判定已采集过（skippedDuplicate），标记当前 URL 已完成
             if (response && (response.success || response.skippedDuplicate)) {
                 if (currentNormalizedUrl === targetNormalizedUrl) {
                     capturedForCurrentUrl = true;
                 }
             }
         } catch (error) {
-            // 扩展重载或后台未就绪时静默忽略
             console.debug('[Blinko AutoCapture] 发送自动采集请求失败:', error);
         } finally {
             captureInFlight = false;
+        }
+    }
+
+    function trackInfiniteScrollGrowth() {
+        const currentHeight = document.documentElement?.scrollHeight || 0;
+        if (baselineScrollHeight <= 0) {
+            baselineScrollHeight = currentHeight;
+            return;
+        }
+        // 页面高度因向下滚动动态加载新增超过 700px 时记一次无限滚动增长
+        if (currentHeight - baselineScrollHeight > 700) {
+            scrollGrowCount += 1;
+            baselineScrollHeight = currentHeight;
         }
     }
 
@@ -211,14 +264,13 @@
         if (tickTimer) clearInterval(tickTimer);
 
         tickTimer = setInterval(() => {
-            // 检测 SPA 单页应用的 URL 变化
+            // 检测 SPA 路由变化（例如在瀑布流点击某个帖子进入详情页或弹出详情浮层）
             const latestNormalized = normalizeUrlForDedup(window.location.href);
             if (latestNormalized !== currentNormalizedUrl) {
                 resetForCurrentPage();
             }
 
             if (!currentSettings) return;
-            // 默认启用状态跟随设置（未显式关闭且已配置 Blinko 连接时生效）
             const enabled = currentSettings.enableAutoCapture !== false;
             if (!enabled || !currentSettings.targetUrl || !currentSettings.authKey) {
                 return;
@@ -228,12 +280,14 @@
                 return;
             }
 
-            // 仅在标签页处于可见状态时累计浏览时长
             if (document.visibilityState !== 'visible') {
                 return;
             }
 
-            if (isUrlExcluded(window.location.href, currentSettings)) {
+            trackInfiniteScrollGrowth();
+
+            const ruleEval = evaluateUrlRules(window.location.href, currentSettings);
+            if (ruleEval.excluded) {
                 capturedForCurrentUrl = true;
                 return;
             }
@@ -242,17 +296,16 @@
 
             const delaySeconds = Math.max(3, parseInt(currentSettings.autoCaptureDelay, 10) || 30);
             if (activeVisibleSeconds >= delaySeconds) {
-                triggerAutoCapture();
+                triggerAutoCapture(ruleEval);
             }
         }, 1000);
     }
 
-    // 监听设置实时变更（例如用户在弹窗一键把当前网站加入/移出黑名单）
     chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName === 'sync' && changes.settings) {
             currentSettings = changes.settings.newValue || {};
-            // 如果刚从黑名单移出，允许当前未采集过的页面恢复计时
-            if (!isUrlExcluded(window.location.href, currentSettings) && activeVisibleSeconds === 0) {
+            const ruleEval = evaluateUrlRules(window.location.href, currentSettings);
+            if (!ruleEval.excluded && activeVisibleSeconds === 0) {
                 capturedForCurrentUrl = false;
             }
         }

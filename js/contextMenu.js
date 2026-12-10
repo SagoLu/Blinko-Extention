@@ -2,7 +2,7 @@ import { sendToBlinko, uploadFile } from './api.js';
 import { showSuccessIcon } from './ui.js';
 import { handleContentRequest } from './messageHandler.js';
 import { defaultSettings } from './settings.js';
-import { toggleDomainInBlacklist } from './blacklist.js';
+import { toggleDomainInBlacklist, CURRENT_BLACKLIST_PRESET_VERSION } from './blacklist.js';
 
 // 初始化右键菜单
 function initializeContextMenu() {
@@ -377,9 +377,11 @@ async function handleContextMenuClick(info, tab) {
                 throw new Error('无法获取当前页面地址');
             }
             const result = await chrome.storage.sync.get('settings');
+            const prevVer = result.settings?.blacklistPresetVersion;
             const merged = { ...JSON.parse(JSON.stringify(defaultSettings)), ...(result.settings || {}) };
-            const toggleRes = toggleDomainInBlacklist(tab.url, merged.autoCaptureExcludeDomains);
+            const toggleRes = toggleDomainInBlacklist(tab.url, merged.autoCaptureExcludeDomains, prevVer);
             merged.autoCaptureExcludeDomains = toggleRes.updatedText;
+            merged.blacklistPresetVersion = CURRENT_BLACKLIST_PRESET_VERSION;
             await chrome.storage.sync.set({ settings: merged });
 
             chrome.notifications.create({

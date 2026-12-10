@@ -33,12 +33,34 @@ export const LEGACY_DEFAULT_BLACKLIST_V2 = [
     'outlook.live.com'
 ].join('\n');
 
-export const LEGACY_DEFAULT_BLACKLISTS = [
-    LEGACY_DEFAULT_BLACKLIST_V1,
-    LEGACY_DEFAULT_BLACKLIST_V2
+export const CURRENT_BLACKLIST_PRESET_VERSION = 4;
+
+export const VIDEO_PLATFORM_BLACKLIST_RULES = [
+    'bilibili.com',
+    '*.bilibili.com',
+    'youtube.com',
+    '*.youtube.com',
+    'youtu.be',
+    'douyin.com',
+    '*.douyin.com',
+    'tiktok.com',
+    '*.tiktok.com',
+    'v.qq.com',
+    'iqiyi.com',
+    '*.iqiyi.com',
+    'youku.com',
+    '*.youku.com',
+    'mgtv.com',
+    '*.mgtv.com',
+    'acfun.cn',
+    '*.acfun.cn',
+    'twitch.tv',
+    '*.twitch.tv',
+    'netflix.com',
+    '*.netflix.com'
 ];
 
-export const DEFAULT_AUTO_CAPTURE_BLACKLIST = [
+export const LEGACY_DEFAULT_BLACKLIST_V3 = [
     '# 本地与内网',
     'localhost',
     '127.0.0.1',
@@ -97,16 +119,94 @@ export const DEFAULT_AUTO_CAPTURE_BLACKLIST = [
     'bilibili.com/'
 ].join('\n');
 
-export function resolveEffectiveBlacklistText(rawText) {
+export const LEGACY_DEFAULT_BLACKLISTS = [
+    LEGACY_DEFAULT_BLACKLIST_V1,
+    LEGACY_DEFAULT_BLACKLIST_V2,
+    LEGACY_DEFAULT_BLACKLIST_V3
+];
+
+export const DEFAULT_AUTO_CAPTURE_BLACKLIST = [
+    '# 本地与内网',
+    'localhost',
+    '127.0.0.1',
+    '192.168.*',
+    '10.*',
+    '',
+    '# 代码托管与搜索引擎',
+    'github.com',
+    '*.github.com',
+    'gitlab.com',
+    '*.gitlab.com',
+    'gitee.com',
+    '*.gitee.com',
+    'google.com',
+    '*.google.com',
+    'bing.com',
+    '*.bing.com',
+    'baidu.com',
+    '*.baidu.com',
+    '',
+    '# 邮箱与即时通讯',
+    'mail.qq.com',
+    'wx.qq.com',
+    'outlook.live.com',
+    '',
+    '# 视频与直播平台（整站不自动采集文字）',
+    ...VIDEO_PLATFORM_BLACKLIST_RULES,
+    '',
+    '# 常见瀑布流/列表页（仅屏蔽列表路径，进入单篇详情页自动放行）',
+    'zhihu.com/',
+    'zhihu.com/hot',
+    'zhihu.com/follow',
+    'zhihu.com/search*',
+    'xiaohongshu.com/',
+    'xiaohongshu.com/explore',
+    'xiaohongshu.com/search_result*',
+    'x.com/home',
+    'x.com/explore',
+    'x.com/search*',
+    'twitter.com/home',
+    'twitter.com/explore',
+    'weibo.com/',
+    'weibo.com/hot*',
+    'juejin.cn/',
+    'juejin.cn/recommended',
+    'juejin.cn/following',
+    'juejin.cn/search*',
+    'sspai.com/',
+    'v2ex.com/',
+    'v2ex.com/go/*',
+    'linux.do/',
+    'linux.do/latest*',
+    'linux.do/top*',
+    'linux.do/categories*',
+    'linux.do/c/*',
+    'reddit.com/',
+    'reddit.com/r/*',
+    '!reddit.com/r/*/comments/*'
+].join('\n');
+
+export function resolveEffectiveBlacklistText(rawText, presetVersion) {
     if (rawText === undefined || rawText === null || LEGACY_DEFAULT_BLACKLISTS.includes(rawText)) {
         return DEFAULT_AUTO_CAPTURE_BLACKLIST;
     }
-    return String(rawText);
+    let text = String(rawText);
+    // 将旧版仅屏蔽 B站首页 (bilibili.com/) 的配置平滑升级为整站视频平台黑名单
+    if (!presetVersion || presetVersion < CURRENT_BLACKLIST_PRESET_VERSION) {
+        const lines = text.split(/\r?\n/).filter(l => l.trim().toLowerCase() !== 'bilibili.com/');
+        const existingLower = new Set(lines.map(l => l.trim().toLowerCase()));
+        const missingVideoRules = VIDEO_PLATFORM_BLACKLIST_RULES.filter(r => !existingLower.has(r.toLowerCase()));
+        if (missingVideoRules.length > 0) {
+            lines.push('', '# 视频与直播平台（整站不自动采集文字）', ...missingVideoRules);
+        }
+        text = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    }
+    return text;
 }
 
 // 解析配置文本为规则数组（保留开头的 ! 白名单标记）
-export function parseBlacklistPatterns(rawText) {
-    const source = resolveEffectiveBlacklistText(rawText);
+export function parseBlacklistPatterns(rawText, presetVersion) {
+    const source = resolveEffectiveBlacklistText(rawText, presetVersion);
     return source
         .split(/[\n,;]+/)
         .map(line => line.trim())
@@ -215,7 +315,10 @@ export function isUrlBlacklisted(rawUrl, settings = {}) {
             }
         }
 
-        const patterns = parseBlacklistPatterns(settings?.autoCaptureExcludeDomains);
+        const patterns = parseBlacklistPatterns(
+            settings?.autoCaptureExcludeDomains,
+            settings?.blacklistPresetVersion
+        );
 
         // 先分离 ! 白名单放行规则与普通黑名单规则；! 规则优先级更高（允许从通配黑名单中穿透放行详情页）
         const allowRules = [];
@@ -281,13 +384,13 @@ export function getExactPathRuleForUrl(rawUrl) {
 }
 
 // 切换整站域名黑名单
-export function toggleDomainInBlacklist(rawUrl, currentExcludeText) {
+export function toggleDomainInBlacklist(rawUrl, currentExcludeText, presetVersion) {
     const domain = getCanonicalDomainForBlacklist(rawUrl);
     if (!domain) {
         throw new Error('当前页面不支持加入域名黑名单');
     }
 
-    const baseText = resolveEffectiveBlacklistText(currentExcludeText);
+    const baseText = resolveEffectiveBlacklistText(currentExcludeText, presetVersion);
     const lines = baseText.split(/\r?\n/);
 
     // 检查是否存在针对整个域名的黑名单行（不含路径 / 且非 ! 开头）
@@ -320,13 +423,13 @@ export function toggleDomainInBlacklist(rawUrl, currentExcludeText) {
 }
 
 // 切换“仅屏蔽当前列表路径（放行子详情页）”规则
-export function toggleExactPathInBlacklist(rawUrl, currentExcludeText) {
+export function toggleExactPathInBlacklist(rawUrl, currentExcludeText, presetVersion) {
     const pathRule = getExactPathRuleForUrl(rawUrl);
     if (!pathRule) {
         throw new Error('当前页面不支持路径规则');
     }
 
-    const baseText = resolveEffectiveBlacklistText(currentExcludeText);
+    const baseText = resolveEffectiveBlacklistText(currentExcludeText, presetVersion);
     const lines = baseText.split(/\r?\n/);
     const lowerRule = pathRule.toLowerCase();
 

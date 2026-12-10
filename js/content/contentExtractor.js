@@ -118,10 +118,23 @@ function detectWaterfallOrListPage(context = {}) {
     const pathname = window.location.pathname || '/';
 
     // 2. 检查 OpenGraph 与 JSON-LD 结构化语义标签
-    const ogType = document.querySelector('meta[property="og:type"]')?.getAttribute('content') || '';
-    if (/^(article|book|video\.other)$/i.test(ogType.trim())) {
+    const ogType = (document.querySelector('meta[property="og:type"]')?.getAttribute('content') || '').trim();
+    if (/^video/i.test(ogType)) {
+        score += 4;
+        reasons.push(`ogTypeVideo(${ogType})`);
+    } else if (/^(article|book)$/i.test(ogType)) {
         score -= 4;
         reasons.push('ogTypeArticle');
+    }
+
+    // 检测以视频播放器为核心且缺乏长文段落的纯视频播放页
+    const visibleVideos = Array.from(document.querySelectorAll('video')).filter(v => {
+        const rect = v.getBoundingClientRect();
+        return rect.width >= 320 && rect.height >= 180;
+    });
+    if (visibleVideos.length > 0) {
+        score += 3;
+        reasons.push('dominantVideoPlayer');
     }
 
     const ldScripts = document.querySelectorAll('script[type="application/ld+json"]');
@@ -272,7 +285,110 @@ function detectWaterfallOrListPage(context = {}) {
     };
 }
 
-// 提取更具可读性的正文内容（优先聚焦详情弹窗，保留段落与标题结构，跳过导航/页脚/悬浮球）
+// 判断真实 DOM 元素在当前页面是否真正渲染可见（过滤 display:none、visibility:hidden、AdGuard/AdBlock 隐藏节点及暗桩提示）
+const NOISE_ELEMENT_SELECTOR = [
+    'script', 'style', 'noscript', 'template', 'svg', 'canvas', 'iframe',
+    'nav', 'footer', 'header', 'aside',
+    '[role="navigation"]', '[role="banner"]', '[role="contentinfo"]',
+    '[aria-hidden="true"]', '[hidden]',
+    '#blinko-floating-ball',
+    '.ad', '.ads', '.advertisement',
+    '[class*="adblock" i]', '[id*="adblock" i]', '[class*="adguard" i]', '[id*="adguard" i]'
+].join(', ');
+
+const BLOCK_LEVEL_TAGS = new Set([
+    'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'DD', 'DETAILS', 'DIALOG',
+    'DIV', 'DL', 'DT', 'FIELDSET', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'FORM',
+    'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HEADER', 'HR', 'LI', 'MAIN', 'NAV',
+    'OL', 'P', 'PRE', 'SECTION', 'TABLE', 'TR', 'UL'
+]);
+
+function isLiveElementVisible(el) {
+    if (!el || el.nodeType !== Node.ELEMENT_NODE) return false;
+    if (el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true') return false;
+    try {
+        if (el.matches(NOISE_ELEMENT_SELECTOR)) return false;
+    } catch (_) {
+        // 兼容不支持大小写属性选择器的旧环境
+    }
+
+    const style = window.getComputedStyle(el);
+    if (!style) return false;
+    if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') {
+        return false;
+    }
+    if (parseFloat(style.opacity) === 0) {
+        return false;
+    }
+    // 过滤宽高为0且溢出的隐藏暗桩容器（如部分网站预埋的反广告屏蔽警告框）
+    if (style.overflow === 'hidden' && (el.offsetWidth === 0 || el.offsetHeight === 0)) {
+        return false;
+    }
+    return true;
+}
+
+// 直接在真实渲染的 DOM 树上遍历提取可见文本（决不在离线 cloneNode 上读 innerText，否则会丢失 CSS 隐藏状态导致隐藏警告框被提取）
+function collectVisibleMarkdownFromLiveDom(rootEl) {
+    const chunks = [];
+
+    function walk(node) {
+        if (!node) return;
+
+        if (node.nodeType === Node.TEXT_NODE) {
+            const val = node.nodeValue;
+            if (val) {
+                chunks.push(val.replace(/[ \t\f\v]+/g, ' '));
+            }
+            return;
+        }
+
+        if (node.nodeType !== Node.ELEMENT_NODE) return;
+        const el = node;
+
+        if (el.tagName === 'BR') {
+            chunks.push('\n');
+            return;
+        }
+
+        if (!isLiveElementVisible(el)) {
+            return;
+        }
+
+        const tag = el.tagName;
+        if (/^H[1-4]$/.test(tag)) {
+            const level = parseInt(tag.substring(1), 10) || 2;
+            const prefix = '#'.repeat(Math.min(level + 1, 4));
+            const headingText = (el.innerText || '').trim().replace(/\s+/g, ' ');
+            if (headingText) {
+                chunks.push(`\n\n${prefix} ${headingText}\n\n`);
+            }
+            return;
+        }
+
+        if (tag === 'LI') {
+            chunks.push('\n- ');
+            for (const child of el.childNodes) {
+                walk(child);
+            }
+            chunks.push('\n');
+            return;
+        }
+
+        const isBlock = BLOCK_LEVEL_TAGS.has(tag);
+        if (isBlock) chunks.push('\n\n');
+
+        for (const child of el.childNodes) {
+            walk(child);
+        }
+
+        if (isBlock) chunks.push('\n\n');
+    }
+
+    walk(rootEl);
+    return chunks.join('');
+}
+
+// 提取更具可读性的正文内容（优先聚焦详情弹窗，仅读取浏览器真实渲染可见的节点）
 function extractReadableContent(maxLength = 20000) {
     try {
         // 若存在打开的详情浮层弹窗，只提取弹窗内部内容，避免把底下被遮挡的瀑布流背景抓进去
@@ -297,7 +413,7 @@ function extractReadableContent(maxLength = 20000) {
                     continue;
                 }
                 const el = matches[0];
-                if (el && el.innerText && el.innerText.trim().length >= 200) {
+                if (el && isLiveElementVisible(el) && el.innerText && el.innerText.trim().length >= 200) {
                     root = el;
                     break;
                 }
@@ -310,34 +426,15 @@ function extractReadableContent(maxLength = 20000) {
             return '';
         }
 
-        const clone = root.cloneNode(true);
-        const noiseSelectors = [
-            'script', 'style', 'noscript', 'svg', 'canvas', 'iframe',
-            'nav', 'footer', 'header', 'aside',
-            '[role="navigation"]', '[role="banner"]', '[role="contentinfo"]',
-            '#blinko-floating-ball', '.ad', '.ads', '.advertisement'
-        ];
-        noiseSelectors.forEach(sel => {
-            clone.querySelectorAll(sel).forEach(node => node.remove());
-        });
-
-        // 转换常见标题层级以提升在 Blinko 中的阅读体验
-        clone.querySelectorAll('h1, h2, h3, h4').forEach(heading => {
-            const level = parseInt(heading.tagName.substring(1), 10) || 2;
-            const prefix = '#'.repeat(Math.min(level + 1, 4));
-            const text = (heading.textContent || '').trim();
-            if (text) {
-                heading.textContent = `\n\n${prefix} ${text}\n\n`;
-            }
-        });
-
-        const rawText = clone.innerText || clone.textContent || '';
+        const rawText = collectVisibleMarkdownFromLiveDom(root);
         let cleaned = rawText
             .replace(/\r\n/g, '\n')
             .replace(/[ \t\f\v]+/g, ' ')
             .replace(/\n[ \t]+/g, '\n')
+            .replace(/[ \t]+\n/g, '\n')
             .replace(/\n{3,}/g, '\n\n')
             .replace(/原文链接：\[.*?\]\(.*?\)/g, '')
+            .replace(/该内容被\s*AdGuard\/AdBlock\s*类插件屏蔽[^\n]*/gi, '')
             .trim();
 
         if (maxLength > 0 && cleaned.length > maxLength) {

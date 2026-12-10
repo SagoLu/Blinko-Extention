@@ -1,6 +1,6 @@
 import { showStatus } from './ui.js';
 import { normalizeAuthToken, normalizeBlinkoApiBaseUrl } from './api.js';
-import { DEFAULT_AUTO_CAPTURE_BLACKLIST, resolveEffectiveBlacklistText } from './blacklist.js';
+import { DEFAULT_AUTO_CAPTURE_BLACKLIST, CURRENT_BLACKLIST_PRESET_VERSION, resolveEffectiveBlacklistText } from './blacklist.js';
 
 // 默认设置
 const defaultSettings = {
@@ -62,6 +62,7 @@ const defaultSettings = {
     autoCaptureTag: '#网页/自动采集', // 自动采集标签
     includeAutoCaptureUrl: true, // 自动采集是否包含原文链接
     autoCaptureNotification: false, // 自动采集成功是否弹出系统通知
+    blacklistPresetVersion: CURRENT_BLACKLIST_PRESET_VERSION,
     autoCaptureExcludeDomains: DEFAULT_AUTO_CAPTURE_BLACKLIST
 };
 
@@ -131,7 +132,12 @@ async function loadSettings() {
             settings.autoCaptureTag = settings.autoCaptureTag !== undefined ? settings.autoCaptureTag : defaultSettings.autoCaptureTag;
             settings.includeAutoCaptureUrl = settings.includeAutoCaptureUrl !== undefined ? settings.includeAutoCaptureUrl : defaultSettings.includeAutoCaptureUrl;
             settings.autoCaptureNotification = settings.autoCaptureNotification !== undefined ? settings.autoCaptureNotification : defaultSettings.autoCaptureNotification;
-            settings.autoCaptureExcludeDomains = resolveEffectiveBlacklistText(settings.autoCaptureExcludeDomains);
+            const prevPresetVer = settings.blacklistPresetVersion || 1;
+            settings.autoCaptureExcludeDomains = resolveEffectiveBlacklistText(settings.autoCaptureExcludeDomains, prevPresetVer);
+            if (prevPresetVer < CURRENT_BLACKLIST_PRESET_VERSION) {
+                settings.blacklistPresetVersion = CURRENT_BLACKLIST_PRESET_VERSION;
+                chrome.storage.sync.set({ settings }).catch(() => {});
+            }
  
             // 确保 domainPromptMappings 是一个数组
             if (!Array.isArray(settings.domainPromptMappings)) {

@@ -2,7 +2,7 @@ import { loadSettings, resetSettings, fetchAiConfig, defaultSettings } from './s
 import { initializeUIListeners, showStatus, hideStatus } from './ui.js';
 import { loadQuickNote, initializeQuickNoteListeners } from './quickNote.js';
 import { checkSummaryState, initializeSummaryListeners, handleSummaryResponse } from './summary.js';
-import { isUrlBlacklisted, getCanonicalDomainForBlacklist, getExactPathRuleForUrl, toggleDomainInBlacklist, toggleExactPathInBlacklist, resolveEffectiveBlacklistText } from './blacklist.js';
+import { isUrlBlacklisted, getCanonicalDomainForBlacklist, getExactPathRuleForUrl, toggleDomainInBlacklist, toggleExactPathInBlacklist, resolveEffectiveBlacklistText, CURRENT_BLACKLIST_PRESET_VERSION } from './blacklist.js';
 
 let prefersColorSchemeWatcher = null;
 
@@ -223,14 +223,14 @@ async function initializeBlacklistButton(initialSettings) {
     }
 
     function hasWholeDomainBlock(settingsObj) {
-        const text = resolveEffectiveBlacklistText(settingsObj?.autoCaptureExcludeDomains);
+        const text = resolveEffectiveBlacklistText(settingsObj?.autoCaptureExcludeDomains, settingsObj?.blacklistPresetVersion);
         const targets = new Set([domain, `*.${domain}`, `www.${domain}`]);
         return text.split(/\r?\n/).some(l => targets.has(l.trim().toLowerCase()));
     }
 
     function hasExactPathBlock(settingsObj) {
         if (!exactPathRule) return false;
-        const text = resolveEffectiveBlacklistText(settingsObj?.autoCaptureExcludeDomains);
+        const text = resolveEffectiveBlacklistText(settingsObj?.autoCaptureExcludeDomains, settingsObj?.blacklistPresetVersion);
         return text.split(/\r?\n/).some(l => l.trim().toLowerCase() === exactPathRule.toLowerCase());
     }
 
@@ -270,9 +270,11 @@ async function initializeBlacklistButton(initialSettings) {
     btn.addEventListener('click', async () => {
         try {
             const latest = await chrome.storage.sync.get('settings');
+            const prevVer = latest.settings?.blacklistPresetVersion;
             const merged = { ...JSON.parse(JSON.stringify(defaultSettings)), ...(latest.settings || {}) };
-            const res = toggleDomainInBlacklist(tab.url, merged.autoCaptureExcludeDomains);
+            const res = toggleDomainInBlacklist(tab.url, merged.autoCaptureExcludeDomains, prevVer);
             merged.autoCaptureExcludeDomains = res.updatedText;
+            merged.blacklistPresetVersion = CURRENT_BLACKLIST_PRESET_VERSION;
             await chrome.storage.sync.set({ settings: merged });
             currentSettings = merged;
             refreshBtnUI(currentSettings);
@@ -291,9 +293,11 @@ async function initializeBlacklistButton(initialSettings) {
         pathBtn.addEventListener('click', async () => {
             try {
                 const latest = await chrome.storage.sync.get('settings');
+                const prevVer = latest.settings?.blacklistPresetVersion;
                 const merged = { ...JSON.parse(JSON.stringify(defaultSettings)), ...(latest.settings || {}) };
-                const res = toggleExactPathInBlacklist(tab.url, merged.autoCaptureExcludeDomains);
+                const res = toggleExactPathInBlacklist(tab.url, merged.autoCaptureExcludeDomains, prevVer);
                 merged.autoCaptureExcludeDomains = res.updatedText;
+                merged.blacklistPresetVersion = CURRENT_BLACKLIST_PRESET_VERSION;
                 await chrome.storage.sync.set({ settings: merged });
                 currentSettings = merged;
                 refreshBtnUI(currentSettings);

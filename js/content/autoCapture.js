@@ -16,12 +16,27 @@
         'mail.qq.com', 'wx.qq.com', 'outlook.live.com'
     ].join('\n');
 
+    const VIDEO_PLATFORM_RULES = [
+        'bilibili.com', '*.bilibili.com',
+        'youtube.com', '*.youtube.com', 'youtu.be',
+        'douyin.com', '*.douyin.com',
+        'tiktok.com', '*.tiktok.com',
+        'v.qq.com',
+        'iqiyi.com', '*.iqiyi.com',
+        'youku.com', '*.youku.com',
+        'mgtv.com', '*.mgtv.com',
+        'acfun.cn', '*.acfun.cn',
+        'twitch.tv', '*.twitch.tv',
+        'netflix.com', '*.netflix.com'
+    ];
+
     const DEFAULT_EXCLUDE_DOMAINS = [
         'localhost', '127.0.0.1', '192.168.*', '10.*',
         'github.com', '*.github.com', 'gitlab.com', '*.gitlab.com',
         'gitee.com', '*.gitee.com', 'google.com', '*.google.com',
         'bing.com', '*.bing.com', 'baidu.com', '*.baidu.com',
         'mail.qq.com', 'wx.qq.com', 'outlook.live.com',
+        ...VIDEO_PLATFORM_RULES,
         'zhihu.com/', 'zhihu.com/hot', 'zhihu.com/follow', 'zhihu.com/search*',
         'xiaohongshu.com/', 'xiaohongshu.com/explore', 'xiaohongshu.com/search_result*',
         'x.com/home', 'x.com/explore', 'x.com/search*',
@@ -31,8 +46,7 @@
         'sspai.com/',
         'v2ex.com/', 'v2ex.com/go/*',
         'linux.do/', 'linux.do/latest*', 'linux.do/top*', 'linux.do/categories*', 'linux.do/c/*',
-        'reddit.com/', 'reddit.com/r/*', '!reddit.com/r/*/comments/*',
-        'bilibili.com/'
+        'reddit.com/', 'reddit.com/r/*', '!reddit.com/r/*/comments/*'
     ].join('\n');
 
     let currentSettings = null;
@@ -142,11 +156,16 @@
             }
 
             const savedText = settings.autoCaptureExcludeDomains;
-            const rawPatterns = (savedText !== undefined &&
+            let rawPatterns = (savedText !== undefined &&
                 savedText !== LEGACY_DEFAULT_V1 &&
                 savedText !== LEGACY_DEFAULT_V2)
-                ? savedText
+                ? String(savedText)
                 : DEFAULT_EXCLUDE_DOMAINS;
+
+            // 若旧存储尚未升级到预设 v4（以前仅写了 bilibili.com/），自动补齐整站视频黑名单
+            if (!settings.blacklistPresetVersion || settings.blacklistPresetVersion < 4) {
+                rawPatterns = `${rawPatterns}\n${VIDEO_PLATFORM_RULES.join('\n')}`;
+            }
 
             const patterns = String(rawPatterns)
                 .split(/[\n,;]+/)

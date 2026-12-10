@@ -3,6 +3,7 @@ import { initializeUIListeners, showStatus, hideStatus } from './ui.js';
 import { loadQuickNote, initializeQuickNoteListeners } from './quickNote.js';
 import { checkSummaryState, initializeSummaryListeners, handleSummaryResponse } from './summary.js';
 import { isUrlBlacklisted, getCanonicalDomainForBlacklist, getExactPathRuleForUrl, toggleDomainInBlacklist, toggleExactPathInBlacklist, resolveEffectiveBlacklistText, CURRENT_BLACKLIST_PRESET_VERSION } from './blacklist.js';
+import { mountBlacklistManager } from './blacklistUI.js';
 
 let prefersColorSchemeWatcher = null;
 
@@ -158,8 +159,17 @@ document.addEventListener('DOMContentLoaded', async function() {
         // 加载快速笔记
         await loadQuickNote();
 
-        // 初始化当前网站自动采集黑名单快捷按钮
+        // 初始化当前网站自动采集黑名单快捷按钮与独立「黑名单」管理标签页
         await initializeBlacklistButton(settings);
+        const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        await mountBlacklistManager(document.getElementById('popupBlacklistManagerContainer'), {
+            compact: true,
+            activeTabUrl: activeTab?.url || '',
+            onStatusMessage: (msg, type) => {
+                showStatus(msg, type);
+                setTimeout(hideStatus, 2200);
+            }
+        });
 
         // 初始化视频页面手动一键采集按钮
         await initializeVideoCaptureButton();

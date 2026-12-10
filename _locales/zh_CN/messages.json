@@ -87,6 +87,10 @@
     "message": "快捷记录",
     "description": "快捷记录标签页文本"
   },
+  "tabBlacklist": {
+    "message": "黑名单",
+    "description": "黑名单管理标签页文本"
+  },
   "tabSettings": {
     "message": "设置",
     "description": "设置标签页文本"

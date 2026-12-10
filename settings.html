@@ -98,9 +98,10 @@
                 </div>
 
                 <div class="setting-group" style="margin-bottom: 10px;">
-                    <label for="autoCaptureExcludeDomains">__MSG_autoCaptureExcludeDomainsLabel__</label>
-                    <textarea id="autoCaptureExcludeDomains" class="text-input" style="min-height: 90px;" placeholder="__MSG_autoCaptureExcludeDomainsPlaceholder__"></textarea>
-                    <div class="help-text">__MSG_autoCaptureExcludeDomainsHelp__</div>
+                    <label>__MSG_autoCaptureExcludeDomainsLabel__</label>
+                    <div class="help-text" style="margin-bottom: 10px;">__MSG_autoCaptureExcludeDomainsHelp__</div>
+                    <div id="settingsBlacklistManagerContainer"></div>
+                    <textarea id="autoCaptureExcludeDomains" style="display: none;"></textarea>
                 </div>
 
                 <button type="button" id="clearAutoCaptureHistoryBtn" class="fetch-button secondary" style="width: auto; padding: 8px 14px;">__MSG_clearAutoCaptureHistoryButton__</button>

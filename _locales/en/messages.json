@@ -99,6 +99,10 @@
     "message": "Quick Note",
     "description": "Quick note tab text"
   },
+  "tabBlacklist": {
+    "message": "Blacklist",
+    "description": "Blacklist management tab text"
+  },
   "tabSettings": {
     "message": "Settings",
     "description": "Settings tab text"

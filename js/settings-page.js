@@ -1,5 +1,6 @@
 import { loadSettings, resetSettings, fetchAiConfig, defaultSettings } from './settings.js';
 import { normalizeAsrBaseUrl } from './videoService.js';
+import { mountBlacklistManager } from './blacklistUI.js';
 
 // 导入导出配置常量
 const IMPORT_EXPORT_CONFIG = {
@@ -307,9 +308,21 @@ async function initializeSettingsPage() {
             }
         }
 
-        // 填充模板相关UI
+        // 填充模板相关UI与可视化黑名单管理器
         populatePromptTemplateSelector(currentLoadedSettings);
         populateDomainMappingsList(currentLoadedSettings);
+        await mountBlacklistManager(document.getElementById('settingsBlacklistManagerContainer'), {
+            compact: false,
+            onStatusMessage: (msg, type) => {
+                showStatus(msg, type);
+                setTimeout(hideStatus, 2200);
+            },
+            onTextUpdated: (newText) => {
+                currentLoadedSettings.autoCaptureExcludeDomains = newText;
+                const hiddenTa = document.getElementById('autoCaptureExcludeDomains');
+                if (hiddenTa) hiddenTa.value = newText;
+            }
+        });
         
         // 应用主题
         applyTheme(currentLoadedSettings.theme || 'system');

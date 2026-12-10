@@ -10,6 +10,7 @@
     <div class="tab">
         <button class="tablinks active" data-tab="common">__MSG_tabCommon__</button>
         <button class="tablinks" data-tab="quicknote">__MSG_tabQuickNote__</button>
+        <button class="tablinks" data-tab="blacklist">__MSG_tabBlacklist__</button>
         <button class="tablinks settings-button" id="openSettings">⚙️</button>
     </div>
 
@@ -67,6 +68,10 @@
                 <button id="clearQuickNote" class="clear-button">__MSG_clearButton__</button>
             </div>
         </div>
+    </div>
+
+    <div id="blacklist" class="tabcontent">
+        <div id="popupBlacklistManagerContainer"></div>
     </div>
 
     <script type="module" src="js/popup.js"></script>

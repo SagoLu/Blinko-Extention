@@ -780,5 +780,77 @@
   "toggleDomainBlacklistMenu": {
     "message": "将当前网站加入/移出自动采集黑名单",
     "description": "右键菜单切换黑名单文案"
+  },
+  "videoCaptureSectionTitle": {
+    "message": "视频内容自动采集（路线1 字幕优先 + 路线2 macOS ASR 兜底）",
+    "description": "视频自动采集设置标题"
+  },
+  "enableVideoAutoCaptureLabel": {
+    "message": "启用视频播放达标自动采集",
+    "description": "启用视频自动采集开关"
+  },
+  "enableVideoAutoCaptureHelp": {
+    "message": "在 B站、YouTube、抖音、小红书视频等单视频播放页，优先直接提取平台内置 AI/CC 字幕；若无字幕则自动请求局域网 macOS ASR 服务拉音频转文字（刷视频首页瀑布流或暂停挂机不触发）。",
+    "description": "启用视频自动采集说明"
+  },
+  "videoCaptureDelayLabel": {
+    "message": "视频实际播放时长阈值（秒）:",
+    "description": "视频播放时长阈值标签"
+  },
+  "videoCaptureDelayHelp": {
+    "message": "仅统计视频处于正在播放状态的累计秒数（默认 45 秒；低于阈值的短视频按播放满 70% 自动触发）",
+    "description": "视频播放时长阈值说明"
+  },
+  "asrServerUrlLabel": {
+    "message": "局域网 macOS ASR 服务地址（无字幕视频兜底）:",
+    "description": "macOS ASR 地址标签"
+  },
+  "asrServerUrlHelp": {
+    "message": "在局域网 Mac 上运行项目内 macos-asr-service/start.sh 后填入打印出的地址（例如 http://192.168.1.50:8765）",
+    "description": "macOS ASR 地址说明"
+  },
+  "testAsrConnectionButton": {
+    "message": "测试 macOS ASR 服务连接",
+    "description": "测试ASR连接按钮"
+  },
+  "asrUrlEmptyError": {
+    "message": "请先填写局域网 macOS ASR 服务地址",
+    "description": "ASR地址为空提示"
+  },
+  "testingAsrConnection": {
+    "message": "正在连接局域网 macOS ASR 服务...",
+    "description": "测试ASR连接中提示"
+  },
+  "videoCaptureUseAiSummaryLabel": {
+    "message": "同时生成 AI 视频要点总结（并保留完整时间轴逐字稿）",
+    "description": "视频AI总结开关"
+  },
+  "videoCaptureUseAiSummaryHelp": {
+    "message": "开启且已配置上方 AI 接口时，入库笔记顶部会自动附上「核心结论 + 干货要点 + 关键时间戳导览」，下方附上完整带时间戳字幕/逐字稿。",
+    "description": "视频AI总结说明"
+  },
+  "videoCaptureTagLabel": {
+    "message": "视频采集标签：",
+    "description": "视频采集标签输入框"
+  },
+  "videoCaptureTagPlaceholder": {
+    "message": "#视频/自动采集",
+    "description": "视频采集标签占位符"
+  },
+  "videoCapturePopupTitle": {
+    "message": "当前视频内容采集",
+    "description": "弹窗视频采集标题"
+  },
+  "captureVideoNowButton": {
+    "message": "🎬 立即采集当前视频（字幕优先 / ASR 兜底）",
+    "description": "弹窗手动采集视频按钮"
+  },
+  "videoCapturingStatus": {
+    "message": "正在采集视频（优先提取内置字幕，无字幕将调用 macOS ASR 转写）...",
+    "description": "手动采集视频中状态"
+  },
+  "notificationVideoCaptureSuccessTitle": {
+    "message": "视频内容采集成功",
+    "description": "视频采集成功通知标题"
   }
 }

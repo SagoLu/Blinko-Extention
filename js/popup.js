@@ -161,6 +161,9 @@ document.addEventListener('DOMContentLoaded', async function() {
         // 初始化当前网站自动采集黑名单快捷按钮
         await initializeBlacklistButton(settings);
 
+        // 初始化视频页面手动一键采集按钮
+        await initializeVideoCaptureButton();
+
         // 检查是否有待显示的摘要
         await checkSummaryState();
 
@@ -311,6 +314,44 @@ async function initializeBlacklistButton(initialSettings) {
                 showStatus(err.message, 'error');
             }
         });
+    }
+}
+
+// 初始化视频页“立即采集当前视频（字幕优先 / ASR 兜底）”按钮
+async function initializeVideoCaptureButton() {
+    const section = document.getElementById('videoCapturePopupSection');
+    const btn = document.getElementById('captureVideoNowBtn');
+    if (!section || !btn) return;
+
+    try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (!tab || !tab.id || !tab.url || !/^https?:\/\//i.test(tab.url)) return;
+
+        const checkResp = await chrome.tabs.sendMessage(tab.id, { action: 'checkIsVideoPage' }).catch(() => null);
+        if (!checkResp || !checkResp.isVideoPage) {
+            return;
+        }
+
+        section.style.display = 'block';
+        btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            showStatus(chrome.i18n.getMessage('videoCapturingStatus') || '正在采集视频（优先提取字幕，无字幕将调用 macOS ASR）...', 'loading');
+            try {
+                const res = await chrome.tabs.sendMessage(tab.id, { action: 'triggerManualVideoCapture' });
+                if (res && res.success) {
+                    showStatus(`✅ 视频采集完成 (${res.source || '已存入 Blinko'})`, 'success');
+                    setTimeout(hideStatus, 3000);
+                } else {
+                    throw new Error(res?.error || '采集失败');
+                }
+            } catch (err) {
+                showStatus(`视频采集失败: ${err.message}`, 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    } catch (_) {
+        // 非普通网页静默跳过
     }
 }
 

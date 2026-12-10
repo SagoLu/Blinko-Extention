@@ -106,6 +106,48 @@
                 <button type="button" id="clearAutoCaptureHistoryBtn" class="fetch-button secondary" style="width: auto; padding: 8px 14px;">__MSG_clearAutoCaptureHistoryButton__</button>
             </div>
 
+            <div class="setting-group" style="padding: 14px; border: 1px solid var(--domain-rule-item-border, #e0e0e0); border-radius: 10px;">
+                <h3 style="margin-top: 0; margin-bottom: 12px; font-size: 16px;">__MSG_videoCaptureSectionTitle__</h3>
+
+                <div class="setting-group" style="margin-bottom: 12px;">
+                    <label class="checkbox-container" for="enableVideoAutoCapture">
+                        <span>__MSG_enableVideoAutoCaptureLabel__</span>
+                        <div class="toggle-switch" data-checkbox="enableVideoAutoCapture">
+                            <input type="checkbox" id="enableVideoAutoCapture">
+                        </div>
+                    </label>
+                    <div class="help-text">__MSG_enableVideoAutoCaptureHelp__</div>
+                </div>
+
+                <div class="setting-group" style="margin-bottom: 12px;">
+                    <label for="videoCaptureDelay">__MSG_videoCaptureDelayLabel__</label>
+                    <input type="number" id="videoCaptureDelay" class="text-input" min="5" max="3600" step="5" value="45">
+                    <div class="help-text">__MSG_videoCaptureDelayHelp__</div>
+                </div>
+
+                <div class="setting-group" style="margin-bottom: 12px;">
+                    <label for="asrServerUrl">__MSG_asrServerUrlLabel__</label>
+                    <input type="text" id="asrServerUrl" class="text-input" placeholder="http://192.168.1.50:8765">
+                    <div class="help-text" style="margin-bottom: 8px;">__MSG_asrServerUrlHelp__</div>
+                    <button type="button" id="testAsrConnectionBtn" class="fetch-button" style="width: auto; padding: 8px 14px;">__MSG_testAsrConnectionButton__</button>
+                </div>
+
+                <div class="setting-group" style="margin-bottom: 12px;">
+                    <label class="checkbox-container" for="videoCaptureUseAiSummary">
+                        <span>__MSG_videoCaptureUseAiSummaryLabel__</span>
+                        <div class="toggle-switch" data-checkbox="videoCaptureUseAiSummary">
+                            <input type="checkbox" id="videoCaptureUseAiSummary">
+                        </div>
+                    </label>
+                    <div class="help-text">__MSG_videoCaptureUseAiSummaryHelp__</div>
+                </div>
+
+                <div class="setting-group" style="margin-bottom: 4px;">
+                    <label for="videoCaptureTag">__MSG_videoCaptureTagLabel__</label>
+                    <input type="text" id="videoCaptureTag" class="text-input" placeholder="__MSG_videoCaptureTagPlaceholder__">
+                </div>
+            </div>
+
             <div class="setting-group">
                 <label>__MSG_openaiApiUrlLabel__</label>
                 <input type="text" id="modelUrl" class="text-input" placeholder="https://api.openai.com/v1">

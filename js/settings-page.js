@@ -1,4 +1,5 @@
 import { loadSettings, resetSettings, fetchAiConfig, defaultSettings } from './settings.js';
+import { normalizeAsrBaseUrl } from './videoService.js';
 
 // 导入导出配置常量
 const IMPORT_EXPORT_CONFIG = {
@@ -207,6 +208,8 @@ function saveSettingsRealtime() {
             } else if (settingKey === 'autoCaptureMinLength') {
                 const parsedMin = parseInt(value, 10);
                 value = isNaN(parsedMin) ? 200 : Math.max(0, parsedMin);
+            } else if (settingKey === 'videoCaptureDelay') {
+                value = Math.max(5, parseInt(value, 10) || 45);
             }
             currentLoadedSettings[settingKey] = value;
         }
@@ -337,6 +340,33 @@ function bindEventListeners() {
         }
     });
 
+    // 测试局域网 macOS ASR 服务连接按钮
+    const testAsrBtn = document.getElementById('testAsrConnectionBtn');
+    if (testAsrBtn) {
+        testAsrBtn.addEventListener('click', async () => {
+            const urlInput = document.getElementById('asrServerUrl');
+            const baseUrl = normalizeAsrBaseUrl(urlInput ? urlInput.value : '');
+            if (!baseUrl) {
+                showStatus(chrome.i18n.getMessage('asrUrlEmptyError') || '请先填写局域网 macOS ASR 服务地址', 'error');
+                return;
+            }
+            try {
+                showStatus(chrome.i18n.getMessage('testingAsrConnection') || '正在连接 macOS ASR 服务...', 'loading');
+                const resp = await fetch(`${baseUrl}/health`);
+                if (!resp.ok) {
+                    throw new Error(`HTTP ${resp.status}`);
+                }
+                const info = await resp.json();
+                const statusDetail = `${info.backend || 'ASR'} (${info.model || 'ready'})` +
+                    (info.ytdlp_installed === false ? ' ⚠️未装yt-dlp' : '') +
+                    (info.ffmpeg_installed === false ? ' ⚠️未装ffmpeg' : '');
+                showStatus(`✅ macOS ASR 服务连接成功: ${statusDetail}`, 'success');
+                setTimeout(hideStatus, 4000);
+            } catch (error) {
+                showStatus(`❌ 连接 macOS ASR 服务失败 (${baseUrl}): ${error.message}`, 'error');
+            }
+        });
+    }
     // 清除自动采集历史去重记录按钮
     const clearAutoHistoryBtn = document.getElementById('clearAutoCaptureHistoryBtn');
     if (clearAutoHistoryBtn) {
@@ -1039,5 +1069,12 @@ function validateAndCleanSettings(settings) {
             : defaultSettings.autoCaptureMinLength;
     }
     
+    if (typeof cleanedSettings.videoCaptureDelay !== 'number' || cleanedSettings.videoCaptureDelay < 5) {
+        const parsedVidDelay = Number(cleanedSettings.videoCaptureDelay);
+        cleanedSettings.videoCaptureDelay = !isNaN(parsedVidDelay) && parsedVidDelay >= 5
+            ? parsedVidDelay
+            : defaultSettings.videoCaptureDelay;
+    }
+
     return cleanedSettings;
 }

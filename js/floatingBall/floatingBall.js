@@ -383,6 +383,14 @@ function initializeMessageListener() {
                 // This case handles re-enabling the ball if it was removed.
                 createFloatingBall();
             }
+        } else if (request.action === 'setFloatingBallLoading') {
+            const ball = document.getElementById('blinko-floating-ball');
+            if (!ball) return;
+            if (request.loading) {
+                showLoadingState(ball, false);
+            } else {
+                hideLoadingState(ball);
+            }
         } else if (request.action === 'updateFloatingBallSize') {
             const ball = document.getElementById('blinko-floating-ball');
             if (!ball) return;

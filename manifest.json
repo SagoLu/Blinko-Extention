@@ -47,6 +47,7 @@
       "js": [
         "js/content/contentExtractor.js",
         "js/floatingBall/floatingBall.js",
+        "js/content/videoCapture.js",
         "js/content/autoCapture.js",
         "js/content/content.js"
       ],

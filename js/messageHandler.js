@@ -2,6 +2,13 @@ import { getSummaryFromModel, sendToBlinko } from './api.js';
 import { getWebContent } from './jinaReader.js';
 import { getSummaryState, updateSummaryState, clearSummaryState, saveSummaryToStorage } from './summaryState.js';
 import { isUrlBlacklisted } from './blacklist.js';
+import {
+    fetchBilibiliSubtitleJson,
+    mergeAndFormatVideoSegments,
+    transcribeVideoViaMacosAsr,
+    generateVideoAiSummary,
+    buildVideoNoteMarkdown
+} from './videoService.js';
 
 // 处理内容请求
 async function handleContentRequest(request) {
@@ -494,10 +501,183 @@ async function handleAutoCaptureRequest(request, sender) {
     }
 }
 
+// 处理视频采集请求（路线 1：浏览器直接提取字幕 -> 路线 2：无字幕自动回退局域网 macOS ASR 转写 -> AI 总结 + 完整逐字稿入库）
+async function handleVideoCaptureRequest(request, sender) {
+    const dedupKey = `video::${request?.normalizedUrl || request?.url || request?.pageUrl}`;
+    const targetVideoUrl = request?.url || request?.pageUrl;
+    if (!request || !targetVideoUrl) {
+        return { success: false, error: '无效的视频页面地址' };
+    }
+
+    if (inFlightAutoCaptures.has(dedupKey)) {
+        return { success: false, skippedDuplicate: true, error: '该视频正在后台采集中' };
+    }
+
+    inFlightAutoCaptures.add(dedupKey);
+    try {
+        const result = await chrome.storage.sync.get('settings');
+        const settings = result.settings;
+
+        if (!settings || !settings.targetUrl || !settings.authKey) {
+            return { success: false, error: '请先配置 Blinko API URL 和认证密钥' };
+        }
+
+        if (!request.isManual && settings.enableVideoAutoCapture === false) {
+            return { success: false, error: '视频自动采集未开启' };
+        }
+
+        // 非手动点击时检查 7 天去重缓存
+        const historyResult = await chrome.storage.local.get(AUTO_CAPTURE_HISTORY_KEY);
+        const history = historyResult[AUTO_CAPTURE_HISTORY_KEY] || {};
+        const now = Date.now();
+
+        if (!request.isManual && history[dedupKey] && (now - history[dedupKey] < AUTO_CAPTURE_DEDUP_MS)) {
+            return { success: true, skippedDuplicate: true };
+        }
+
+        let title = request.title || '';
+        let author = request.author || '';
+        let description = request.description || '';
+        let duration = Number(request.duration) || 0;
+        const chapters = request.chapters || [];
+        let transcript = '';
+        let sourceLabel = '';
+
+        // 悬浮球进入加载转圈反馈（方便用户感知后台正在提取字幕或跑 ASR）
+        if (sender?.tab?.id) {
+            chrome.tabs.sendMessage(sender.tab.id, {
+                action: 'setFloatingBallLoading',
+                loading: true
+            }).catch(() => {});
+        }
+
+        // 1. 路线 1：尝试使用浏览器内提取到的平台原生字幕轨
+        if (Array.isArray(request.segments) && request.segments.length > 0) {
+            transcript = mergeAndFormatVideoSegments(request.segments);
+            sourceLabel = `平台内置字幕${request.subtitleLang ? ` (${request.subtitleLang})` : ''}`;
+        } else if (request.subtitleUrl) {
+            try {
+                const biliSegments = await fetchBilibiliSubtitleJson(request.subtitleUrl);
+                if (biliSegments.length > 0) {
+                    transcript = mergeAndFormatVideoSegments(biliSegments);
+                    sourceLabel = `B站内置字幕${request.subtitleLang ? ` (${request.subtitleLang})` : ''}`;
+                }
+            } catch (subErr) {
+                console.warn('[VideoCapture] 拉取平台字幕失败，准备回退局域网 macOS ASR:', subErr);
+            }
+        }
+
+        // 2. 路线 2：若无平台内置字幕，回退至局域网 macOS ASR 服务语音转文字
+        if (!transcript) {
+            const asrData = await transcribeVideoViaMacosAsr(
+                request.pageUrl || targetVideoUrl,
+                settings.asrServerUrl
+            );
+            transcript = asrData.transcript;
+            title = title || asrData.title || targetVideoUrl;
+            author = author || asrData.author || '';
+            description = description || asrData.description || '';
+            duration = duration || Number(asrData.duration) || 0;
+            sourceLabel = `局域网 macOS ASR 语音转写 (${asrData.source || 'ASR'})`;
+        }
+
+        // 3. 若已配置大模型且启用了视频 AI 总结，则生成「AI 要点总结」，同时保留完整逐字稿
+        let aiSummary = '';
+        if (settings.videoCaptureUseAiSummary !== false &&
+            settings.modelUrl && settings.apiKey && settings.modelName) {
+            try {
+                aiSummary = await generateVideoAiSummary(
+                    transcript,
+                    { title, author, description },
+                    settings
+                );
+            } catch (aiErr) {
+                console.warn('[VideoCapture] AI 视频总结失败，仅保存完整逐字稿:', aiErr);
+            }
+        }
+
+        const noteMarkdown = buildVideoNoteMarkdown({
+            title: title || targetVideoUrl,
+            author,
+            duration,
+            sourceLabel,
+            chapters,
+            description,
+            aiSummary,
+            transcript
+        });
+
+        const saveResp = await sendToBlinko(
+            noteMarkdown,
+            targetVideoUrl,
+            title || targetVideoUrl,
+            null,
+            'videoCapture'
+        );
+
+        if (!saveResp.success) {
+            throw new Error(saveResp.error || '保存视频笔记到 Blinko 失败');
+        }
+
+        // 写入去重记录
+        history[dedupKey] = now;
+        const entries = Object.entries(history).filter(([, ts]) => now - ts < AUTO_CAPTURE_DEDUP_MS);
+        if (entries.length > AUTO_CAPTURE_MAX_ENTRIES) {
+            entries.sort((a, b) => b[1] - a[1]);
+            entries.length = AUTO_CAPTURE_MAX_ENTRIES;
+        }
+        await chrome.storage.local.set({
+            [AUTO_CAPTURE_HISTORY_KEY]: Object.fromEntries(entries)
+        });
+
+        // 悬浮球显示绿色成功勾号
+        if (sender?.tab?.id) {
+            chrome.tabs.sendMessage(sender.tab.id, {
+                action: 'updateFloatingBallState',
+                success: true
+            }).catch(() => {});
+        }
+
+        if (request.isManual || settings.autoCaptureNotification) {
+            chrome.notifications.create({
+                type: 'basic',
+                iconUrl: chrome.runtime.getURL('images/icon128.png'),
+                title: chrome.i18n.getMessage('notificationVideoCaptureSuccessTitle') || '视频采集成功',
+                message: `${sourceLabel}：已将 "${title || targetVideoUrl}" 存入 Blinko`,
+                priority: 1
+            });
+        }
+
+        return { success: true, source: sourceLabel, title };
+    } catch (error) {
+        console.error('[VideoCapture] 视频采集失败:', error);
+        if (sender?.tab?.id) {
+            chrome.tabs.sendMessage(sender.tab.id, {
+                action: 'updateFloatingBallState',
+                success: false,
+                error: error.message
+            }).catch(() => {});
+        }
+        if (request.isManual) {
+            chrome.notifications.create({
+                type: 'basic',
+                iconUrl: chrome.runtime.getURL('images/icon128.png'),
+                title: '视频采集失败',
+                message: error.message,
+                priority: 2
+            });
+        }
+        return { success: false, error: error.message };
+    } finally {
+        inFlightAutoCaptures.delete(dedupKey);
+    }
+}
+
 export {
     handleContentRequest,
     handleSaveSummary,
     handleFloatingBallRequest,
     handleAutoCaptureRequest,
+    handleVideoCaptureRequest,
     clearAutoCaptureHistory
 }; 

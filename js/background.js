@@ -1,5 +1,5 @@
 import { initializeContextMenu, handleContextMenuClick } from './contextMenu.js';
-import { handleContentRequest, handleSaveSummary, handleFloatingBallRequest, handleAutoCaptureRequest, clearAutoCaptureHistory } from './messageHandler.js';
+import { handleContentRequest, handleSaveSummary, handleFloatingBallRequest, handleAutoCaptureRequest, handleVideoCaptureRequest, clearAutoCaptureHistory } from './messageHandler.js';
 import { getSummaryState, clearSummaryState } from './summaryState.js';
 
 // 初始化右键菜单
@@ -113,6 +113,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
     if (request.action === "autoCapturePage") {
         handleAutoCaptureRequest(request, sender).then(response => {
+            sendResponse(response);
+        }).catch(error => {
+            sendResponse({ success: false, error: error.message });
+        });
+        return true;
+    }
+
+    if (request.action === "captureVideoContent") {
+        handleVideoCaptureRequest(request, sender).then(response => {
             sendResponse(response);
         }).catch(error => {
             sendResponse({ success: false, error: error.message });

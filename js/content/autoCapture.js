@@ -303,6 +303,13 @@
                 return;
             }
 
+            // 若当前页面为单视频播放页且已开启视频专用自动采集，则交由 videoCapture.js 处理，避免重复抓取网页文字
+            if (currentSettings.enableVideoAutoCapture !== false &&
+                typeof window.__blinkoIsVideoWatchPage === 'function' &&
+                window.__blinkoIsVideoWatchPage()) {
+                return;
+            }
+
             trackInfiniteScrollGrowth();
 
             const ruleEval = evaluateUrlRules(window.location.href, currentSettings);

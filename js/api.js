@@ -261,6 +261,7 @@ async function sendToBlinko(content, url, title, imageAttachment = null, type = 
             (type === 'summary' && settings.includeSummaryUrl) ||
             (type === 'extract' && settings.includeSelectionUrl) ||
             (type === 'autoCapture' && settings.includeAutoCaptureUrl !== false) ||
+            (type === 'videoCapture' && settings.includeAutoCaptureUrl !== false) ||
             (type === 'image' && settings.includeImageUrl) ||
             // 对于快捷记录，只有在内容中没有链接时才添加
             (type === 'quickNote' && settings.includeQuickNoteUrl && 
@@ -282,6 +283,8 @@ async function sendToBlinko(content, url, title, imageAttachment = null, type = 
             finalContent = `${finalContent}\n\n${settings.extractTag}`;
         } else if (type === 'autoCapture' && settings.autoCaptureTag) {
             finalContent = `${finalContent}\n\n${settings.autoCaptureTag}`;
+        } else if (type === 'videoCapture' && (settings.videoCaptureTag || '#视频/自动采集')) {
+            finalContent = `${finalContent}\n\n${settings.videoCaptureTag || '#视频/自动采集'}`;
         } else if (type === 'image' && settings.imageTag) {
             finalContent = finalContent ? `${finalContent}\n\n${settings.imageTag}` : settings.imageTag;
         }

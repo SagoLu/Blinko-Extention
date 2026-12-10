@@ -1,5 +1,0 @@
-fastapi>=0.115.0
-uvicorn[standard]>=0.32.0
-yt-dlp>=2025.1.1
-python-multipart>=0.0.12
-mlx-whisper>=0.4.1; platform_system == "Darwin" and platform_machine == "arm64"

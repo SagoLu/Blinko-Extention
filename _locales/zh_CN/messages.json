@@ -806,7 +806,7 @@
     "description": "macOS ASR 地址标签"
   },
   "asrServerUrlHelp": {
-    "message": "在局域网 Mac 上运行项目内 macos-asr-service/start.sh 后填入打印出的地址（例如 http://192.168.1.50:8765）",
+    "message": "已默认指向局域网 Mac 上的 Qwen3-ASR-1.7B (MLX) 服务地址（例如 http://192.168.31.88:8788）",
     "description": "macOS ASR 地址说明"
   },
   "testAsrConnectionButton": {

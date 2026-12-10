@@ -76,17 +76,24 @@ export function normalizeAsrBaseUrl(rawUrl) {
         .replace(/\/health$/i, '');
 }
 
-// 路线 2：调用局域网 macOS ASR 服务拉取音频并转写为带时间戳文本
-export async function transcribeVideoViaMacosAsr(videoUrl, asrServerUrl) {
-    const baseUrl = normalizeAsrBaseUrl(asrServerUrl);
+// 路线 2：调用局域网 macOS Qwen3-ASR 服务拉取音频并结合视频标题/简介上下文热词转写为带时间戳文本
+export async function transcribeVideoViaMacosAsr(videoUrl, asrServerUrl, contextMeta = {}) {
+    const baseUrl = normalizeAsrBaseUrl(asrServerUrl || 'http://192.168.31.88:8788');
     if (!baseUrl) {
         throw new Error('该视频无平台内置字幕，且尚未配置局域网 macOS ASR 服务地址');
     }
 
+    const contextHint = [contextMeta.title, contextMeta.author, (contextMeta.description || '').slice(0, 300)]
+        .filter(Boolean)
+        .join(' | ');
+
     const resp = await fetch(`${baseUrl}/api/transcribe`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: videoUrl })
+        body: JSON.stringify({
+            url: videoUrl,
+            context: contextHint
+        })
     });
 
     if (!resp.ok) {

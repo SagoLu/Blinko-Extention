@@ -567,11 +567,12 @@ async function handleVideoCaptureRequest(request, sender) {
             }
         }
 
-        // 2. 路线 2：若无平台内置字幕，回退至局域网 macOS ASR 服务语音转文字
+        // 2. 路线 2：若无平台内置字幕，回退至局域网 macOS Qwen3-ASR 服务语音转文字
         if (!transcript) {
             const asrData = await transcribeVideoViaMacosAsr(
                 request.pageUrl || targetVideoUrl,
-                settings.asrServerUrl
+                settings.asrServerUrl || 'http://192.168.31.88:8788',
+                { title, author, description }
             );
             transcript = asrData.transcript;
             title = title || asrData.title || targetVideoUrl;

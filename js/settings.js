@@ -66,7 +66,7 @@ const defaultSettings = {
     autoCaptureExcludeDomains: DEFAULT_AUTO_CAPTURE_BLACKLIST,
     enableVideoAutoCapture: true,     // 是否启用视频播放达标自动采集
     videoCaptureDelay: 45,            // 视频实际播放秒数阈值（默认 45 秒）
-    asrServerUrl: '',                 // 局域网 macOS ASR 服务地址 (如 http://192.168.1.50:8765)
+    asrServerUrl: 'http://192.168.31.88:8788', // 局域网 macOS Qwen3-ASR 服务地址
     videoCaptureUseAiSummary: true,   // 是否同时生成 AI 视频要点总结（始终保留完整时间轴逐字稿）
     videoCaptureTag: '#视频/自动采集'   // 视频自动采集标签
 };
@@ -145,7 +145,7 @@ async function loadSettings() {
             }
             settings.enableVideoAutoCapture = settings.enableVideoAutoCapture !== undefined ? settings.enableVideoAutoCapture : defaultSettings.enableVideoAutoCapture;
             settings.videoCaptureDelay = settings.videoCaptureDelay !== undefined ? (Number(settings.videoCaptureDelay) || defaultSettings.videoCaptureDelay) : defaultSettings.videoCaptureDelay;
-            settings.asrServerUrl = settings.asrServerUrl !== undefined ? settings.asrServerUrl : defaultSettings.asrServerUrl;
+            settings.asrServerUrl = settings.asrServerUrl ? settings.asrServerUrl : defaultSettings.asrServerUrl;
             settings.videoCaptureUseAiSummary = settings.videoCaptureUseAiSummary !== undefined ? settings.videoCaptureUseAiSummary : defaultSettings.videoCaptureUseAiSummary;
             settings.videoCaptureTag = settings.videoCaptureTag !== undefined ? settings.videoCaptureTag : defaultSettings.videoCaptureTag;
  
@@ -190,7 +190,7 @@ async function loadSettings() {
             'autoCaptureExcludeDomains': settings.autoCaptureExcludeDomains !== undefined ? settings.autoCaptureExcludeDomains : defaultSettings.autoCaptureExcludeDomains,
             'enableVideoAutoCapture': settings.enableVideoAutoCapture !== false,
             'videoCaptureDelay': (settings.videoCaptureDelay || defaultSettings.videoCaptureDelay).toString(),
-            'asrServerUrl': settings.asrServerUrl || '',
+            'asrServerUrl': settings.asrServerUrl || defaultSettings.asrServerUrl,
             'videoCaptureUseAiSummary': settings.videoCaptureUseAiSummary !== false,
             'videoCaptureTag': settings.videoCaptureTag || defaultSettings.videoCaptureTag,
             // 'theme' 设置的UI更新主要在popup.js中通过applyTheme处理，这里仅为完整性

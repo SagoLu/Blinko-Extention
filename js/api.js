@@ -152,42 +152,186 @@ function getEffectivePromptContent(pageUrl, settings) {
 }
 
 
-// 从模型获取总结
-async function getSummaryFromModel(content, pageUrl, settings) { // 添加 pageUrl 参数
+// 从 Blinko 服务端自动拉取已配置的 AI 提供商与推理模型（兼容新版 tRPC ai.getAllProviders 与旧版 /api/v1/config/list）
+let cachedDiscoveredAiConfig = null;
+let cachedDiscoveredAiAt = 0;
+const AI_DISCOVERY_CACHE_TTL_MS = 5 * 60 * 1000;
+
+async function fetchAiConfigFromBlinkoServer(targetUrl, authKey) {
+    if (!targetUrl || !authKey) {
+        throw new Error('请先填写 Blinko API URL 和认证密钥');
+    }
+
+    const cleanDomainUrl = getCleanDomainUrl(targetUrl);
+    const authHeader = normalizeAuthToken(authKey);
+
+    // 1. 优先尝试新版 Blinko 多提供商接口 /api/trpc/ai.getAllProviders
     try {
-        const effectivePromptString = getEffectivePromptContent(pageUrl, settings);
-        const prompt = effectivePromptString.replace('{content}', content);
-        
-        // 获取完整的API URL
-        const fullUrl = getFullApiUrl(settings.modelUrl, '/chat/completions');
-        
+        const trpcResp = await fetch(`${cleanDomainUrl}/api/trpc/ai.getAllProviders`, {
+            method: 'GET',
+            headers: { 'Authorization': authHeader }
+        });
+        if (trpcResp.ok) {
+            const trpcData = await trpcResp.json();
+            const providers = trpcData?.result?.data?.json || trpcData?.result?.data || [];
+            if (Array.isArray(providers) && providers.length > 0) {
+                for (const provider of providers) {
+                    const baseURL = (provider.baseURL || '').trim();
+                    const apiKey = (provider.apiKey || '').trim();
+                    if (!baseURL || !apiKey || apiKey.includes('***')) continue;
+
+                    // 优先挑选已激活的具备 inference 能力的模型
+                    const dbModels = Array.isArray(provider.models) ? provider.models : [];
+                    const inferModel = dbModels.find(m => m?.capabilities?.inference !== false && m?.modelKey)
+                        || dbModels[0]
+                        || (Array.isArray(provider.config?.models)
+                            ? provider.config.models.find(m => m?.capabilities?.inference !== false && (m?.id || m?.name))
+                            : null);
+
+                    const modelName = inferModel?.modelKey || inferModel?.id || inferModel?.name || '';
+                    if (modelName) {
+                        return {
+                            modelUrl: baseURL,
+                            apiKey,
+                            modelName,
+                            providerTitle: provider.title || provider.provider || 'Blinko AI'
+                        };
+                    }
+                }
+            }
+        }
+    } catch (trpcErr) {
+        console.warn('[AI Config] 新版 ai.getAllProviders 探测失败，回退旧版 config/list:', trpcErr);
+    }
+
+    // 2. 回退旧版 Blinko /api/v1/config/list
+    const normalizedBaseUrl = normalizeBlinkoApiBaseUrl(targetUrl);
+    const response = await fetch(`${normalizedBaseUrl}/config/list`, {
+        method: 'GET',
+        headers: { 'Authorization': authHeader }
+    });
+
+    if (!response.ok) {
+        throw new Error(`获取 Blinko AI 配置失败: HTTP ${response.status}`);
+    }
+
+    const config = await response.json();
+    if (config?.aiApiEndpoint && config?.aiApiKey && config?.aiModel) {
+        return {
+            modelUrl: config.aiApiEndpoint,
+            apiKey: config.aiApiKey,
+            modelName: config.aiModel,
+            providerTitle: config.aiModelProvider || 'OpenAI'
+        };
+    }
+
+    throw new Error('未在 Blinko 服务端找到可用的 AI 模型配置（或当前密钥无权读取 API Key）');
+}
+
+// 解析当前有效的 AI 调用参数：若扩展本地未填，自动复用 Blinko 服务端已接入的 AI 配置并回填缓存
+async function resolveEffectiveAiConfig(settings = {}) {
+    if (settings?.modelUrl && settings?.apiKey && settings?.modelName) {
+        return {
+            modelUrl: settings.modelUrl.trim(),
+            apiKey: settings.apiKey.trim(),
+            modelName: settings.modelName.trim()
+        };
+    }
+
+    const now = Date.now();
+    if (cachedDiscoveredAiConfig && (now - cachedDiscoveredAiAt < AI_DISCOVERY_CACHE_TTL_MS)) {
+        return cachedDiscoveredAiConfig;
+    }
+
+    if (!settings?.targetUrl || !settings?.authKey) {
+        throw new Error('尚未配置 AI 模型参数，且未配置 Blinko 连接');
+    }
+
+    const discovered = await fetchAiConfigFromBlinkoServer(settings.targetUrl, settings.authKey);
+    cachedDiscoveredAiConfig = discovered;
+    cachedDiscoveredAiAt = now;
+
+    // 静默回填到 settings，方便用户在设置页直观看到并避免重复请求
+    try {
+        const stored = await chrome.storage.sync.get('settings');
+        if (stored?.settings && (!stored.settings.modelUrl || !stored.settings.apiKey)) {
+            const updated = {
+                ...stored.settings,
+                modelUrl: stored.settings.modelUrl || discovered.modelUrl,
+                apiKey: stored.settings.apiKey || discovered.apiKey,
+                modelName: stored.settings.modelName || discovered.modelName
+            };
+            await chrome.storage.sync.set({ settings: updated });
+        }
+    } catch (_) {}
+
+    return discovered;
+}
+
+// 通用大模型 Chat Completions 调用封装（兼容 OpenCode Zen x-opencode-session 头与超时控制）
+async function callChatCompletion(messages, settings = {}, options = {}) {
+    const aiConfig = await resolveEffectiveAiConfig(settings);
+    const fullUrl = getFullApiUrl(aiConfig.modelUrl, '/chat/completions');
+
+    const headers = {
+        'Content-Type': 'application/json',
+        'Authorization': normalizeAuthToken(aiConfig.apiKey)
+    };
+
+    // OpenCode Zen 网关要求携带 x-opencode-session 头用于路由
+    if (fullUrl.toLowerCase().includes('opencode.ai')) {
+        headers['x-opencode-session'] = options.sessionId || 'blinko-ext-ai-router';
+    }
+
+    const temperature = options.temperature !== undefined
+        ? options.temperature
+        : (typeof settings?.temperature === 'number' ? settings.temperature : parseFloat(settings?.temperature) || 0.5);
+
+    const payload = {
+        model: aiConfig.modelName,
+        messages,
+        temperature
+    };
+    if (options.maxTokens) {
+        payload.max_tokens = options.maxTokens;
+    }
+
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutMs = options.timeoutMs || 45000;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+    try {
         const response = await fetch(fullUrl, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': normalizeAuthToken(settings.apiKey)
-            },
-            body: JSON.stringify({
-                model: settings.modelName,
-                messages: [{
-                    role: 'user',
-                    content: prompt
-                }],
-                temperature: typeof settings.temperature === 'number' ? settings.temperature : parseFloat(settings.temperature) || 0.5
-            })
+            headers,
+            body: JSON.stringify(payload),
+            ...(controller ? { signal: controller.signal } : {})
         });
 
         if (!response.ok) {
             const errorData = await response.json().catch(() => ({}));
-            throw new Error(`API请求失败: ${response.status} ${errorData.error?.message || response.statusText}`);
+            throw new Error(`AI API请求失败: ${response.status} ${errorData.error?.message || response.statusText}`);
         }
 
         const data = await response.json();
         if (!data.choices || !data.choices[0] || !data.choices[0].message) {
-            throw new Error('API返回式错误');
+            throw new Error('AI API返回格式错误');
         }
 
         return data.choices[0].message.content.trim();
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
+// 从模型获取总结
+async function getSummaryFromModel(content, pageUrl, settings) {
+    try {
+        const effectivePromptString = getEffectivePromptContent(pageUrl, settings);
+        const prompt = effectivePromptString.replace('{content}', content);
+        return await callChatCompletion([{ role: 'user', content: prompt }], settings, {
+            timeoutMs: 60000
+        });
     } catch (error) {
         console.error('获取总结时出错:', error);
         throw error;
@@ -332,6 +476,9 @@ async function sendToBlinko(content, url, title, imageAttachment = null, type = 
 
 export {
     getFullApiUrl,
+    fetchAiConfigFromBlinkoServer,
+    resolveEffectiveAiConfig,
+    callChatCompletion,
     getSummaryFromModel,
     sendToBlinko,
     uploadFile,

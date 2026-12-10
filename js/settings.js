@@ -1,6 +1,7 @@
 import { showStatus } from './ui.js';
-import { normalizeAuthToken, normalizeBlinkoApiBaseUrl } from './api.js';
+import { fetchAiConfigFromBlinkoServer } from './api.js';
 import { DEFAULT_AUTO_CAPTURE_BLACKLIST, CURRENT_BLACKLIST_PRESET_VERSION, resolveEffectiveBlacklistText } from './blacklist.js';
+import { DEFAULT_AI_BLACKLIST_CRITERIA } from './aiBlacklistJudge.js';
 
 // 默认设置
 const defaultSettings = {
@@ -62,6 +63,8 @@ const defaultSettings = {
     autoCaptureTag: '#网页/自动采集', // 自动采集标签
     includeAutoCaptureUrl: true, // 自动采集是否包含原文链接
     autoCaptureNotification: false, // 自动采集成功是否弹出系统通知
+    enableAiAutoBlacklist: true,    // 是否启用 AI 智能识别工具类/商店类网站并自动加入黑名单
+    aiBlacklistCustomPrompt: DEFAULT_AI_BLACKLIST_CRITERIA, // AI 黑名单判定准则
     blacklistPresetVersion: CURRENT_BLACKLIST_PRESET_VERSION,
     autoCaptureExcludeDomains: DEFAULT_AUTO_CAPTURE_BLACKLIST,
     enableVideoAutoCapture: true,     // 是否启用视频播放达标自动采集
@@ -137,6 +140,8 @@ async function loadSettings() {
             settings.autoCaptureTag = settings.autoCaptureTag !== undefined ? settings.autoCaptureTag : defaultSettings.autoCaptureTag;
             settings.includeAutoCaptureUrl = settings.includeAutoCaptureUrl !== undefined ? settings.includeAutoCaptureUrl : defaultSettings.includeAutoCaptureUrl;
             settings.autoCaptureNotification = settings.autoCaptureNotification !== undefined ? settings.autoCaptureNotification : defaultSettings.autoCaptureNotification;
+            settings.enableAiAutoBlacklist = settings.enableAiAutoBlacklist !== undefined ? settings.enableAiAutoBlacklist : defaultSettings.enableAiAutoBlacklist;
+            settings.aiBlacklistCustomPrompt = settings.aiBlacklistCustomPrompt || defaultSettings.aiBlacklistCustomPrompt;
             const prevPresetVer = settings.blacklistPresetVersion || 1;
             settings.autoCaptureExcludeDomains = resolveEffectiveBlacklistText(settings.autoCaptureExcludeDomains, prevPresetVer);
             if (prevPresetVer < CURRENT_BLACKLIST_PRESET_VERSION) {
@@ -187,6 +192,8 @@ async function loadSettings() {
             'autoCaptureTag': settings.autoCaptureTag || '',
             'includeAutoCaptureUrl': settings.includeAutoCaptureUrl !== false,
             'autoCaptureNotification': settings.autoCaptureNotification === true,
+            'enableAiAutoBlacklist': settings.enableAiAutoBlacklist !== false,
+            'aiBlacklistCustomPrompt': settings.aiBlacklistCustomPrompt || defaultSettings.aiBlacklistCustomPrompt,
             'autoCaptureExcludeDomains': settings.autoCaptureExcludeDomains !== undefined ? settings.autoCaptureExcludeDomains : defaultSettings.autoCaptureExcludeDomains,
             'enableVideoAutoCapture': settings.enableVideoAutoCapture !== false,
             'videoCaptureDelay': (settings.videoCaptureDelay || defaultSettings.videoCaptureDelay).toString(),
@@ -261,7 +268,8 @@ async function resetSettings() {
         const autoCaptureFields = [
             'enableAutoCapture', 'skipWaterfallPages', 'autoCaptureDelay', 'autoCaptureMode',
             'autoCaptureMinLength', 'autoCaptureTag', 'includeAutoCaptureUrl',
-            'autoCaptureNotification', 'autoCaptureExcludeDomains',
+            'autoCaptureNotification', 'enableAiAutoBlacklist', 'aiBlacklistCustomPrompt',
+            'autoCaptureExcludeDomains',
             'enableVideoAutoCapture', 'videoCaptureDelay', 'asrServerUrl',
             'videoCaptureUseAiSummary', 'videoCaptureTag'
         ];
@@ -284,7 +292,7 @@ async function resetSettings() {
     }
 }
 
-// 从Blinko获取AI配置
+// 从 Blinko 获取 AI 配置（兼容新版多提供商 ai.getAllProviders 与旧版 /api/v1/config/list）
 async function fetchAiConfig() {
     try {
         const targetUrl = document.getElementById('targetUrl').value.trim();
@@ -295,35 +303,14 @@ async function fetchAiConfig() {
             return;
         }
 
-        // 构建请求URL，确保包含/api/v1
-        const normalizedBaseUrl = normalizeBlinkoApiBaseUrl(targetUrl);
-        const configUrl = `${normalizedBaseUrl}/config/list`;
+        showStatus('正在从 Blinko 获取 AI 配置...', 'loading');
+        const discovered = await fetchAiConfigFromBlinkoServer(targetUrl, authKey);
 
-        showStatus('正在获取配置...', 'loading');
-        
-        const response = await fetch(configUrl, {
-            method: 'GET',
-            headers: {
-                'Authorization': normalizeAuthToken(authKey)
-            }
-        });
+        document.getElementById('modelUrl').value = discovered.modelUrl || '';
+        document.getElementById('apiKey').value = discovered.apiKey || '';
+        document.getElementById('modelName').value = discovered.modelName || '';
 
-        if (!response.ok) {
-            throw new Error(`获取配置失败: ${response.status}`);
-        }
-
-        const config = await response.json();
-        
-        if (config.aiModelProvider === 'OpenAI') {
-            // 更新UI
-            document.getElementById('modelUrl').value = config.aiApiEndpoint || '';
-            document.getElementById('apiKey').value = config.aiApiKey || '';
-            document.getElementById('modelName').value = config.aiModel || '';
-            
-            showStatus('AI配置获取成功', 'success');
-        } else {
-            showStatus('当前不支持的AI提供商: ' + config.aiModelProvider, 'error');
-        }
+        showStatus(`AI配置获取成功 (${discovered.providerTitle}: ${discovered.modelName})`, 'success');
     } catch (error) {
         console.error('获取AI配置时出错:', error);
         showStatus('获取AI配置失败: ' + error.message, 'error');

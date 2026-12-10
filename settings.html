@@ -97,6 +97,19 @@
                     </label>
                 </div>
 
+                <div class="setting-group" style="margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: var(--attachment-list-bg, rgba(195, 90, 247, 0.06)); border: 1px dashed rgba(195, 90, 247, 0.35);">
+                    <label class="checkbox-container" for="enableAiAutoBlacklist">
+                        <span>__MSG_enableAiAutoBlacklistLabel__</span>
+                        <div class="toggle-switch" data-checkbox="enableAiAutoBlacklist">
+                            <input type="checkbox" id="enableAiAutoBlacklist">
+                        </div>
+                    </label>
+                    <div class="help-text" style="margin-bottom: 8px;">__MSG_enableAiAutoBlacklistHelp__</div>
+                    <label for="aiBlacklistCustomPrompt" style="font-size: 13px; margin-bottom: 4px; display: block;">__MSG_aiBlacklistCustomPromptLabel__</label>
+                    <textarea id="aiBlacklistCustomPrompt" class="text-input" rows="3" style="min-height: 68px; font-size: 12.5px;"></textarea>
+                    <div class="help-text">__MSG_aiBlacklistCustomPromptHelp__</div>
+                </div>
+
                 <div class="setting-group" style="margin-bottom: 10px;">
                     <label>__MSG_autoCaptureExcludeDomainsLabel__</label>
                     <div class="help-text" style="margin-bottom: 10px;">__MSG_autoCaptureExcludeDomainsHelp__</div>

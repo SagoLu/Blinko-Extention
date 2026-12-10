@@ -2,6 +2,7 @@ import { getSummaryFromModel, sendToBlinko } from './api.js';
 import { getWebContent } from './jinaReader.js';
 import { getSummaryState, updateSummaryState, clearSummaryState, saveSummaryToStorage } from './summaryState.js';
 import { isUrlBlacklisted } from './blacklist.js';
+import { evaluateAndApplyAiBlacklist, clearAiBlacklistCache } from './aiBlacklistJudge.js';
 import {
     fetchBilibiliSubtitleJson,
     mergeAndFormatVideoSegments,
@@ -42,8 +43,8 @@ async function handleContentRequest(request) {
             // 移除可能已存在的原文链接
             summary = response.content.replace(/原文链接：\[.*?\]\(.*?\)/g, '').trim();
         } else {
-            // 检查必要的设置是否存在
-            if (!settings.modelUrl || !settings.apiKey || !settings.modelName) {
+            // 检查必要的设置是否存在（支持直接复用 Blinko 服务端已接入的 AI 配置）
+            if ((!settings.modelUrl || !settings.apiKey || !settings.modelName) && (!settings.targetUrl || !settings.authKey)) {
                 throw new Error('请先完成API设置');
             }
             // 生成总结
@@ -298,8 +299,8 @@ async function handleFloatingBallRequest(request) {
             // 移除可能已存在的原文链接
             summary = response.content.replace(/原文链接：\[.*?\]\(.*?\)/g, '').trim();
         } else {
-            // 检查必要的设置是否存在
-            if (!settings.modelUrl || !settings.apiKey || !settings.modelName) {
+            // 检查必要的设置是否存在（支持直接复用 Blinko 服务端已接入的 AI 配置）
+            if ((!settings.modelUrl || !settings.apiKey || !settings.modelName) && (!settings.targetUrl || !settings.authKey)) {
                 throw new Error('请先完成API设置');
             }
             // 生成总结
@@ -384,9 +385,10 @@ const AUTO_CAPTURE_DEDUP_MS = 7 * 24 * 60 * 60 * 1000; // 7天内同一URL不重
 const AUTO_CAPTURE_MAX_ENTRIES = 1000;
 const inFlightAutoCaptures = new Set();
 
-// 清除自动采集历史去重缓存
+// 清除自动采集历史去重缓存与 AI 放行/跳过判定缓存
 async function clearAutoCaptureHistory() {
     await chrome.storage.local.remove(AUTO_CAPTURE_HISTORY_KEY);
+    await clearAiBlacklistCache();
     return { success: true };
 }
 
@@ -425,13 +427,41 @@ async function handleAutoCaptureRequest(request, sender) {
             return { success: true, skippedDuplicate: true };
         }
 
+        // 若未被用户 ! 白名单显式豁免，且启用了 AI 智能黑名单识别（自动拦截工具类、实物/虚拟商店类网站）
+        if (!blacklistCheck.explicitlyAllowed && settings.enableAiAutoBlacklist !== false) {
+            try {
+                const aiVerdict = await evaluateAndApplyAiBlacklist(request, settings);
+                if (aiVerdict.blocked) {
+                    if (settings.autoCaptureNotification && Array.isArray(aiVerdict.aiAddedRules) && aiVerdict.aiAddedRules.length > 0) {
+                        chrome.notifications.create({
+                            type: 'basic',
+                            iconUrl: chrome.runtime.getURL('images/icon128.png'),
+                            title: chrome.i18n.getMessage('notificationAiBlacklistedTitle') || '🤖 AI 已自动加入黑名单',
+                            message: `[${aiVerdict.categoryLabel || 'AI识别'}] ${aiVerdict.aiAddedRules[0]}${aiVerdict.reason ? ` (${aiVerdict.reason})` : ''}`,
+                            priority: 0
+                        });
+                    }
+                    return {
+                        success: false,
+                        skippedDuplicate: true,
+                        blacklisted: true,
+                        aiBlacklisted: true,
+                        aiAddedRules: aiVerdict.aiAddedRules || [],
+                        reason: aiVerdict.reason || ''
+                    };
+                }
+            } catch (aiJudgeErr) {
+                console.warn('[AutoCapture] AI 黑名单识别调用异常，回退允许采集:', aiJudgeErr);
+            }
+        }
+
         const mode = settings.autoCaptureMode || 'dom';
         const pageTitle = request.title || request.url;
         const domFormattedContent = `# ${pageTitle}\n\n${request.content.trim()}`;
         let finalContent = domFormattedContent;
 
         if (mode === 'summary') {
-            if (settings.modelUrl && settings.apiKey && settings.modelName) {
+            if ((settings.modelUrl && settings.apiKey) || (settings.targetUrl && settings.authKey)) {
                 try {
                     finalContent = await getSummaryFromModel(
                         request.rawContent || request.content,
@@ -582,10 +612,10 @@ async function handleVideoCaptureRequest(request, sender) {
             sourceLabel = `局域网 macOS ASR 语音转写 (${asrData.source || 'ASR'})`;
         }
 
-        // 3. 若已配置大模型且启用了视频 AI 总结，则生成「AI 要点总结」，同时保留完整逐字稿
+        // 3. 若已配置大模型（或已连接 Blinko AI）且启用了视频 AI 总结，则生成「AI 要点总结」，同时保留完整逐字稿
         let aiSummary = '';
         if (settings.videoCaptureUseAiSummary !== false &&
-            settings.modelUrl && settings.apiKey && settings.modelName) {
+            ((settings.modelUrl && settings.apiKey) || (settings.targetUrl && settings.authKey))) {
             try {
                 aiSummary = await generateVideoAiSummary(
                     transcript,

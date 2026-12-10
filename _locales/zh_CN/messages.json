@@ -856,5 +856,25 @@
   "notificationVideoCaptureSuccessTitle": {
     "message": "视频内容采集成功",
     "description": "视频采集成功通知标题"
+  },
+  "enableAiAutoBlacklistLabel": {
+    "message": "🤖 启用 AI 智能识别自动拉黑（工具类 / 实物与虚拟商店类）",
+    "description": "启用AI自动黑名单开关标签"
+  },
+  "enableAiAutoBlacklistHelp": {
+    "message": "自动复用已配置的 AI 或 Blinko 服务端接入的模型，在入库前智能判断网页性质：若属于工具/后台或实物/虚拟商店则自动加入下方黑名单并跳过采集，知识文章则缓存放行。",
+    "description": "启用AI自动黑名单说明"
+  },
+  "aiBlacklistCustomPromptLabel": {
+    "message": "AI 自动拉黑判定准则（可随时自定义增删类别）：",
+    "description": "AI黑名单判定提示词标签"
+  },
+  "aiBlacklistCustomPromptHelp": {
+    "message": "AI 识别加入的规则会在下方列表中标记「🤖 商店类 / 工具类」标签，你也可以随时手动移除或用 ! 白名单豁免。",
+    "description": "AI黑名单判定提示词说明"
+  },
+  "notificationAiBlacklistedTitle": {
+    "message": "🤖 AI 已自动加入黑名单",
+    "description": "AI自动拉黑系统通知标题"
   }
 }

@@ -331,6 +331,25 @@ async function initializeSettingsPage() {
         // 初始化防抖保存
         debouncedRealtimeSave = debounce(saveSettingsRealtime, DEBOUNCE_DELAY);
 
+        // 监听后台（如 AI 自动识别黑名单或弹窗快捷拉黑）更新存储，防止当前页面保存时覆盖最新黑名单或自动继承的 AI 配置
+        chrome.storage.onChanged.addListener((changes, area) => {
+            if (area === 'sync' && changes.settings?.newValue) {
+                const incoming = changes.settings.newValue;
+                if (incoming.autoCaptureExcludeDomains !== undefined) {
+                    currentLoadedSettings.autoCaptureExcludeDomains = incoming.autoCaptureExcludeDomains;
+                    const hiddenTa = document.getElementById('autoCaptureExcludeDomains');
+                    if (hiddenTa) hiddenTa.value = incoming.autoCaptureExcludeDomains;
+                }
+                ['modelUrl', 'apiKey', 'modelName'].forEach(field => {
+                    if (!currentLoadedSettings[field] && incoming[field]) {
+                        currentLoadedSettings[field] = incoming[field];
+                        const el = document.getElementById(field);
+                        if (el && !el.value) el.value = incoming[field];
+                    }
+                });
+            }
+        });
+
         // 绑定事件监听器
         bindEventListeners();
 

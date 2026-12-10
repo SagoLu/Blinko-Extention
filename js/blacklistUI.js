@@ -7,6 +7,7 @@ import {
     getExactPathRuleForUrl
 } from './blacklist.js';
 import { defaultSettings } from './settings.js';
+import { getAiBlacklistRuleMeta, AI_BLACKLIST_RULE_META_KEY } from './aiBlacklistJudge.js';
 
 /**
  * 将黑名单多行文本解析为结构化可视化规则项（自动合并成对的 domain + *.domain 为单条“整站屏蔽”项）
@@ -261,6 +262,15 @@ export async function mountBlacklistManager(container, options = {}) {
                 font-size: 12.5px; color: var(--text-color-primary, #212529);
                 overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
             }
+            .bl-ai-tag {
+                display: inline-flex; align-items: center; gap: 3px;
+                padding: 1px 6px; border-radius: 5px; font-size: 11px; font-weight: 600;
+                color: #7c3aed; background: rgba(124, 58, 237, 0.12); white-space: nowrap;
+            }
+            .bl-ai-reason {
+                font-size: 11px; color: var(--text-color-tertiary, #777);
+                overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            }
             .bl-del-btn {
                 border: none; background: transparent; color: var(--text-color-tertiary, #888);
                 font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 6px; cursor: pointer;
@@ -298,6 +308,7 @@ export async function mountBlacklistManager(container, options = {}) {
             <div class="bl-toolbar">
                 <div class="bl-pills" id="blCategoryPills">
                     <button type="button" class="bl-pill active" data-cat="all">全部 <span id="blCountAll"></span></button>
+                    <button type="button" class="bl-pill" data-cat="ai">🤖 AI识别 <span id="blCountAi"></span></button>
                     <button type="button" class="bl-pill" data-cat="domain">整站</button>
                     <button type="button" class="bl-pill" data-cat="path">路径</button>
                     <button type="button" class="bl-pill" data-cat="allow">放行</button>
@@ -327,6 +338,7 @@ export async function mountBlacklistManager(container, options = {}) {
     const addBtn = container.querySelector('#blAddRuleBtn');
     const pillsWrap = container.querySelector('#blCategoryPills');
     const countAllEl = container.querySelector('#blCountAll');
+    const countAiEl = container.querySelector('#blCountAi');
     const searchInput = container.querySelector('#blSearchInput');
     const listEl = container.querySelector('#blVisualList');
     const rawWrap = container.querySelector('#blRawEditorWrap');
@@ -392,7 +404,7 @@ export async function mountBlacklistManager(container, options = {}) {
         );
     }
 
-    function renderCurrentSiteBanner(settingsObj) {
+    function renderCurrentSiteBanner(settingsObj, aiMetaMap = {}) {
         if (!activeTabUrl || !/^https?:\/\//i.test(activeTabUrl)) {
             currentCard.style.display = 'none';
             return;
@@ -419,11 +431,16 @@ export async function mountBlacklistManager(container, options = {}) {
 
         if (check.blacklisted) {
             const matched = check.matchedRule || domain;
+            const aiMeta = aiMetaMap?.[matched.toLowerCase()];
+            const aiReasonHtml = aiMeta
+                ? `<div style="font-size: 11.5px; color: #7c3aed; margin-bottom: 7px;">🤖 AI自动拉黑 (${aiMeta.categoryLabel || 'AI识别'})：${aiMeta.reason || ''}</div>`
+                : '';
             currentCard.innerHTML = `
-                <div class="bl-current-header">
+                <div class="bl-current-header" style="${aiMeta ? 'margin-bottom: 4px;' : ''}">
                     <span>当前页命中规则：<code>${matched}</code></span>
                     <span class="bl-status-pill" style="background: rgba(220,53,69,0.14); color: #dc3545;">🚫 不自动采集</span>
                 </div>
+                ${aiReasonHtml}
                 <div class="bl-quick-actions">
                     <button type="button" class="bl-quick-btn" id="blQuickUnblockMatched">移除规则 (${matched})</button>
                     <button type="button" class="bl-quick-btn" id="blQuickAllowCurrentPath">✅ 例外放行此路径 (!)</button>
@@ -465,22 +482,41 @@ export async function mountBlacklistManager(container, options = {}) {
     }
 
     async function renderAll(preloadedSettings = null) {
-        const settingsObj = preloadedSettings || await getMergedSettings();
-        renderCurrentSiteBanner(settingsObj);
+        const [settingsObj, aiMetaMap] = await Promise.all([
+            preloadedSettings ? Promise.resolve(preloadedSettings) : getMergedSettings(),
+            getAiBlacklistRuleMeta()
+        ]);
+        renderCurrentSiteBanner(settingsObj, aiMetaMap);
 
         const allRules = parseTextToVisualRules(
             settingsObj.autoCaptureExcludeDomains,
             settingsObj.blacklistPresetVersion
-        );
+        ).map(item => {
+            const matchedMeta = item.rawLines
+                .map(r => aiMetaMap[r.trim().toLowerCase()])
+                .find(Boolean) || null;
+            return { ...item, aiMeta: matchedMeta };
+        });
+
+        const aiCount = allRules.filter(r => Boolean(r.aiMeta)).length;
         countAllEl.textContent = `(${allRules.length})`;
+        if (countAiEl) {
+            countAiEl.textContent = aiCount > 0 ? `(${aiCount})` : '';
+        }
         rawTextarea.value = settingsObj.autoCaptureExcludeDomains;
 
         const kw = searchKeyword.trim().toLowerCase();
         const filtered = allRules.filter(item => {
+            if (filterCategory === 'ai' && !item.aiMeta) return false;
             if (filterCategory === 'domain' && item.type !== 'domain') return false;
             if (filterCategory === 'path' && item.type !== 'exactPath' && item.type !== 'wildcardPath') return false;
             if (filterCategory === 'allow' && item.type !== 'allow') return false;
-            if (kw && !item.displayPattern.toLowerCase().includes(kw)) return false;
+            if (kw) {
+                const inPattern = item.displayPattern.toLowerCase().includes(kw);
+                const inReason = (item.aiMeta?.reason || '').toLowerCase().includes(kw) ||
+                    (item.aiMeta?.categoryLabel || '').toLowerCase().includes(kw);
+                if (!inPattern && !inReason) return false;
+            }
             return true;
         });
 
@@ -488,19 +524,33 @@ export async function mountBlacklistManager(container, options = {}) {
         if (filtered.length === 0) {
             const empty = document.createElement('div');
             empty.style.cssText = 'padding: 18px; text-align: center; color: var(--text-color-tertiary, #888); font-size: 13px;';
-            empty.textContent = kw ? `未找到包含 "${searchKeyword}" 的规则` : '暂无匹配规则';
+            empty.textContent = kw
+                ? `未找到包含 "${searchKeyword}" 的规则`
+                : (filterCategory === 'ai' ? '暂无 AI 自动加入的规则（浏览工具/商店网站时将自动识别并加入）' : '暂无匹配规则');
             listEl.appendChild(empty);
             return;
         }
 
         for (const item of filtered) {
             const badgeInfo = TYPE_BADGE_MAP[item.type] || TYPE_BADGE_MAP.domain;
+            const aiBadgeHtml = item.aiMeta
+                ? `<span class="bl-ai-tag" title="由 AI 自动识别加入：${item.aiMeta.reason || ''}">🤖 ${item.aiMeta.categoryLabel || 'AI'}</span>`
+                : '';
+            const aiReasonSpan = (item.aiMeta?.reason && !compact)
+                ? `<span class="bl-ai-reason" title="${item.aiMeta.reason}">— ${item.aiMeta.reason}</span>`
+                : '';
+            const tooltip = item.aiMeta
+                ? `${item.rawLines.join(' , ')} | AI判定(${item.aiMeta.categoryLabel}): ${item.aiMeta.reason || ''}`
+                : item.rawLines.join(' , ');
+
             const row = document.createElement('div');
             row.className = 'bl-item';
             row.innerHTML = `
-                <div class="bl-item-left" title="${item.rawLines.join(' , ')}">
+                <div class="bl-item-left" title="${tooltip}">
                     <span class="bl-badge" style="color: ${badgeInfo.color}; background: ${badgeInfo.bg};">${badgeInfo.label}</span>
+                    ${aiBadgeHtml}
                     <span class="bl-pattern">${item.displayPattern}</span>
+                    ${aiReasonSpan}
                 </div>
                 <button type="button" class="bl-del-btn" title="删除此规则">×</button>
             `;
@@ -570,9 +620,9 @@ export async function mountBlacklistManager(container, options = {}) {
         }
     });
 
-    // 监听其他窗口（例如右键菜单或设置页）修改黑名单时自动刷新列表
+    // 监听其他窗口（例如右键菜单、设置页或后台 AI 自动拉黑）修改黑名单时自动刷新列表
     chrome.storage.onChanged.addListener((changes, area) => {
-        if (area === 'sync' && changes.settings) {
+        if ((area === 'sync' && changes.settings) || (area === 'local' && changes[AI_BLACKLIST_RULE_META_KEY])) {
             renderAll();
         }
     });

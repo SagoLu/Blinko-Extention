@@ -868,5 +868,25 @@
   "notificationVideoCaptureSuccessTitle": {
     "message": "Video Captured Successfully",
     "description": "Video capture success notification title"
+  },
+  "enableAiAutoBlacklistLabel": {
+    "message": "🤖 Enable AI Smart Auto-Blacklist (Tools & Physical/Virtual Stores)",
+    "description": "Enable AI auto-blacklist toggle label"
+  },
+  "enableAiAutoBlacklistHelp": {
+    "message": "Automatically reuses your configured LLM or Blinko server AI model to classify pages before capture: tool apps and physical/virtual stores are added to the blacklist automatically, while knowledge articles are cached and allowed.",
+    "description": "Enable AI auto-blacklist help"
+  },
+  "aiBlacklistCustomPromptLabel": {
+    "message": "AI Auto-Blacklist Classification Criteria (Customizable):",
+    "description": "AI auto-blacklist custom criteria label"
+  },
+  "aiBlacklistCustomPromptHelp": {
+    "message": "Rules added by AI are badged with '🤖 Store / Tool' in the blacklist manager below and can be removed or whitelisted anytime.",
+    "description": "AI auto-blacklist custom criteria help"
+  },
+  "notificationAiBlacklistedTitle": {
+    "message": "🤖 AI Added Site to Blacklist",
+    "description": "AI auto-blacklist notification title"
   }
 }

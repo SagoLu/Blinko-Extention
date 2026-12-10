@@ -1,4 +1,4 @@
-import { getFullApiUrl, normalizeAuthToken } from './api.js';
+import { callChatCompletion } from './api.js';
 
 export function formatVideoTimestamp(seconds) {
     const total = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -108,9 +108,9 @@ export async function transcribeVideoViaMacosAsr(videoUrl, asrServerUrl, context
     return data;
 }
 
-// 调用已配置的大模型生成结构化视频要点总结 + 关键时间点导览
+// 调用已配置的大模型（含 Blinko 服务端自动继承的 AI 配置）生成结构化视频要点总结 + 关键时间点导览
 export async function generateVideoAiSummary(transcript, metadata, settings) {
-    if (!settings?.modelUrl || !settings?.apiKey || !settings?.modelName) {
+    if ((!settings?.modelUrl || !settings?.apiKey) && (!settings?.targetUrl || !settings?.authKey)) {
         return '';
     }
 
@@ -134,27 +134,10 @@ export async function generateVideoAiSummary(transcript, metadata, settings) {
 带时间戳字幕/逐字稿：
 ${clippedTranscript}`;
 
-    const fullUrl = getFullApiUrl(settings.modelUrl, '/chat/completions');
-    const response = await fetch(fullUrl, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': normalizeAuthToken(settings.apiKey)
-        },
-        body: JSON.stringify({
-            model: settings.modelName,
-            messages: [{ role: 'user', content: prompt }],
-            temperature: typeof settings.temperature === 'number' ? settings.temperature : 0.4
-        })
+    return await callChatCompletion([{ role: 'user', content: prompt }], settings, {
+        temperature: typeof settings?.temperature === 'number' ? settings.temperature : 0.4,
+        timeoutMs: 60000
     });
-
-    if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(`AI 视频总结请求失败: ${response.status} ${errData.error?.message || response.statusText}`);
-    }
-
-    const data = await response.json();
-    return data?.choices?.[0]?.message?.content?.trim() || '';
 }
 
 // 组装最终写入 Blinko 的笔记 Markdown（同时保留 AI 要点总结 + 带时间戳完整逐字稿）

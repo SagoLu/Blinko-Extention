@@ -212,6 +212,60 @@
         }
     }
 
+    // 采集轻量级页面结构信号，辅助后台 AI 精准识别工具类网站与实物/虚拟商店
+    function collectPageClassificationSignals() {
+        try {
+            const metaDescription = (
+                document.querySelector('meta[name="description"]')?.getAttribute('content') ||
+                document.querySelector('meta[property="og:description"]')?.getAttribute('content') ||
+                ''
+            ).trim().slice(0, 240);
+
+            const ogType = (document.querySelector('meta[property="og:type"]')?.getAttribute('content') || '').trim();
+            const schemaTypes = [];
+            const ldScripts = document.querySelectorAll('script[type="application/ld+json"]');
+            for (let i = 0; i < Math.min(ldScripts.length, 4); i++) {
+                try {
+                    const parsed = JSON.parse(ldScripts[i].textContent || '{}');
+                    const items = Array.isArray(parsed) ? parsed : (parsed['@graph'] || [parsed]);
+                    for (const item of items) {
+                        if (item && item['@type']) {
+                            const t = Array.isArray(item['@type']) ? item['@type'].join(',') : String(item['@type']);
+                            if (t && !schemaTypes.includes(t)) schemaTypes.push(t);
+                        }
+                    }
+                } catch (_) {}
+            }
+
+            const interactiveCount = document.querySelectorAll(
+                'input:not([type="hidden"]), textarea, select, canvas, [role="application"], [contenteditable="true"]'
+            ).length;
+
+            const commerceRegex = /加入购物车|立即购买|领券购买|立即下单|立即充值|购买套餐|订阅方案|add to cart|buy now|checkout|purchase|pricing/i;
+            const commerceHints = [];
+            const actionEls = document.querySelectorAll('button, a[role="button"], input[type="submit"], [class*="cart"], [class*="buy"]');
+            for (let i = 0; i < Math.min(actionEls.length, 60); i++) {
+                const txt = (actionEls[i].textContent || actionEls[i].value || '').replace(/\s+/g, ' ').trim();
+                if (txt && txt.length <= 24 && commerceRegex.test(txt)) {
+                    if (!commerceHints.includes(txt)) commerceHints.push(txt);
+                    if (commerceHints.length >= 4) break;
+                }
+            }
+
+            return {
+                metaDescription,
+                ogType,
+                schemaTypes: schemaTypes.slice(0, 5),
+                interactiveCount,
+                commerceHints,
+                hasArticleTag: Boolean(document.querySelector('article')),
+                paragraphCount: document.querySelectorAll('p').length
+            };
+        } catch (_) {
+            return {};
+        }
+    }
+
     async function triggerAutoCapture(ruleEval) {
         if (captureInFlight || capturedForCurrentUrl || !currentSettings) return;
 
@@ -251,7 +305,8 @@
                 title: itemTitle,
                 content: readableContent,
                 // 使用聚焦后的 readableContent 作为 AI 摘要输入，防止详情弹窗模式下把底层背景喂给 AI
-                rawContent: readableContent
+                rawContent: readableContent,
+                pageSignals: collectPageClassificationSignals()
             });
 
             if (response && (response.success || response.skippedDuplicate)) {
